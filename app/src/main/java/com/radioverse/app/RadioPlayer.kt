@@ -62,6 +62,7 @@ class RadioPlayer(context: Context) {
     private var fallbackStations: List<RadioStation> = emptyList()
     private var fallbackIndex = 0
     var onStationChanged: ((RadioStation) -> Unit)? = null
+    var onStationFailed: ((RadioStation) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onStreamChanged: ((String) -> Unit)? = null
     var onTrackInfo: ((String, String) -> Unit)? = null
@@ -76,6 +77,7 @@ class RadioPlayer(context: Context) {
                 controller = future.get()
                 controller?.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
+                        activeStation?.let { onStationFailed?.invoke(it) }
                         tryNextStream()
                     }
 
