@@ -95,7 +95,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     LaunchedEffect(Unit) {
         refresh("")
         try {
-            genres = api.popularTags()
+            genres = (listOf("Blues") + api.popularTags()).distinctBy { it.lowercase() }
             countries = api.popularCountries()
         } catch (_: Exception) {
             // The main station list remains usable if category lists are unavailable.
