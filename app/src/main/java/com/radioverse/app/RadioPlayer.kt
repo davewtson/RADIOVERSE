@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -20,7 +21,21 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import java.util.concurrent.Executor
 
+@UnstableApi
 class RadioPlaybackService : MediaSessionService() {
+    companion object {
+        @Volatile
+        var trackInfoListener: ((String, String, String) -> Unit)? = null
+
+        private fun parseIcyTitle(rawTitle: String): Triple<String, String, String> {
+            val value = rawTitle.trim()
+            val artist = if (value.contains(" - ")) value.substringBefore(" - ").trim() else ""
+            val title = if (value.contains(" - ")) value.substringAfter(" - ").trim() else value
+            val year = Regex("""\\b(?:19|20)\\d{2}\\b""").find(value)?.value.orEmpty()
+            return Triple(artist, title, year)
+        }
+    }
+
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
 
@@ -34,6 +49,19 @@ class RadioPlaybackService : MediaSessionService() {
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
+        // ICY metadata belongs to the actual ExoPlayer in this service. A MediaController
+        // does not reliably forward timed stream metadata to the app UI.
+        player.addListener(object : Player.Listener {
+            override fun onMetadata(metadata: Metadata) {
+                for (index in 0 until metadata.length()) {
+                    val icyInfo = metadata[index] as? IcyInfo ?: continue
+                    val rawTitle = icyInfo.title.orEmpty()
+                    if (rawTitle.isBlank()) continue
+                    val (artist, title, year) = parseIcyTitle(rawTitle)
+                    trackInfoListener?.invoke(artist, title, year)
+                }
+            }
+        })
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -70,6 +98,9 @@ class RadioPlayer(context: Context) {
 
     init {
         val appContext = context.applicationContext
+        RadioPlaybackService.trackInfoListener = { artist, title, year ->
+            onTrackInfo?.invoke(artist, title, year)
+        }
         appContext.startService(Intent(appContext, RadioPlaybackService::class.java))
         val token = SessionToken(appContext, ComponentName(appContext, RadioPlaybackService::class.java))
         val future = MediaController.Builder(appContext, token).buildAsync()
@@ -81,23 +112,6 @@ class RadioPlayer(context: Context) {
                         tryNextStream()
                     }
 
-                    override fun onMetadata(metadata: Metadata) {
-                        for (index in 0 until metadata.length()) {
-                            val icyInfo = metadata[index] as? IcyInfo ?: continue
-                            publishTrackTitle(icyInfo.title.orEmpty(), "")
-                        }
-                    }
-
-                    override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                        val rawTitle = mediaMetadata.title?.toString().orEmpty()
-                        val rawArtist = mediaMetadata.artist?.toString().orEmpty()
-                        val isStationLabel = activeStation?.let {
-                            rawTitle == it.name && (rawArtist.isBlank() || rawArtist == it.country)
-                        } ?: false
-                        if (!isStationLabel && (rawTitle.isNotBlank() || rawArtist.isNotBlank())) {
-                            publishTrackTitle(rawTitle, rawArtist)
-                        }
-                    }
                 })
                 pendingStation?.let { play(it) }
                 pendingStation = null
