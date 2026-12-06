@@ -65,9 +65,12 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var currentArtist by remember { mutableStateOf("") }
+    var currentYear by remember { mutableStateOf("") }
 
     SideEffect {
         player.onError = { message -> playbackError = message }
+        player.onTrackInfo = { artist, year -> currentArtist = artist; currentYear = year }
     }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -197,6 +200,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     val chosen = picks.random()
                                     current = chosen
                                     playbackError = null
+                                    currentArtist = ""
+                                    currentYear = ""
                                     chosen.country.takeIf { it.isNotBlank() }?.let { country ->
                                         visitedCountries = visitedCountries + country
                                         passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
@@ -357,6 +362,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         .clickable {
                                             current = station
                                             playbackError = null
+                                            currentArtist = ""
+                                            currentYear = ""
                                             station.country.takeIf { it.isNotBlank() }?.let { country ->
                                                 visitedCountries = visitedCountries + country
                                                 passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
@@ -408,7 +415,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                             Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
-                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: station.country
+                            val artistYear = listOf(currentArtist, currentYear).filter { it.isNotBlank() }.joinToString(" • ")
+                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: artistYear.ifBlank { "Artist/year not supplied by station" }
                             Text(
                                 statusLine,
                                 color = if (playbackError.isNullOrBlank()) Color.LightGray else Color(0xFFFF8A80),
