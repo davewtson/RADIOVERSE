@@ -141,6 +141,27 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(20.dp))
                 Text("RADIOVERSE", color = Neon, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                 Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 3.sp)
+                if (christmasCategoryActive && !worldTourTab && !favouriteTab) {
+                    Spacer(Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { chooseGenre("christmas") },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF102B50))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🎄", fontSize = 42.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("CHRISTMAS RADIO", color = Color(0xFFFFD66B), fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                Text("Festive stations from around the world", color = Color.White, fontSize = 11.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Open Christmas radio", tint = Neon)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
