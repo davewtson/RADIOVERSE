@@ -767,7 +767,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     TextButton(onClick = {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tuneping.com")))
                                     }) {
-                                        Text("Metadata by Tuneping", color = Color.LightGray, fontSize = 10.sp)
+                                        Text("Data by Tuneping", color = Color.LightGray, fontSize = 10.sp)
                                     }
                                     Spacer(Modifier.height(12.dp))
                                     Text(
