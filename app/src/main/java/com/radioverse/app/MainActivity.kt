@@ -41,6 +41,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var query by remember { mutableStateOf("") }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+
+    SideEffect {
+        player.onError = { message -> playbackError = message }
+    }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var favourites by remember { mutableStateOf(setOf<String>()) }
@@ -227,6 +232,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         .background(CardBlue, RoundedCornerShape(14.dp))
                                         .clickable {
                                             current = station
+                                            playbackError = null
                                             player.play(station)
                                         }
                                         .padding(13.dp),
@@ -269,6 +275,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             Text("NOW PLAYING", color = Neon, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(station.country, color = Color.LightGray, fontSize = 11.sp)
+                            playbackError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp) }
                         }
                         IconButton(onClick = { player.toggle() }) {
                             Icon(Icons.Default.PauseCircleFilled, "Pause", tint = Neon, modifier = Modifier.size(36.dp))
