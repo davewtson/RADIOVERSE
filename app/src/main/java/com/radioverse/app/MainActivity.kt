@@ -543,6 +543,23 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         )
                                     }
                                     IconButton(onClick = {
+                                        val shareText = buildString {
+                                            append("I'm recommending ")
+                                            append(station.name)
+                                            if (station.country.isNotBlank()) append(" from " + station.country)
+                                            append(" on RADIOVERSE — THE WORLD IS ON AIR.\n\nListen here: ")
+                                            append(station.streamUrl)
+                                        }
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "RADIOVERSE station recommendation: " + station.name)
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Share this station"))
+                                    }) {
+                                        Icon(Icons.Default.Share, "Share station", tint = Neon)
+                                    }
+                                    IconButton(onClick = {
                                         if (station.id in favourites) {
                                             favourites = favourites - station.id
                                             favouriteStations = favouriteStations.filterNot { it.id == station.id }
@@ -641,6 +658,26 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         listOf(station.country, "LIVE RADIO").filter { it.isNotBlank() }.joinToString(" • "),
                                         color = Color.LightGray, fontSize = 12.sp, letterSpacing = 1.sp
                                     )
+                                    Spacer(Modifier.height(18.dp))
+                                    OutlinedButton(onClick = {
+                                        val shareText = buildString {
+                                            append("I'm listening to ")
+                                            append(station.name)
+                                            if (station.country.isNotBlank()) append(" from " + station.country)
+                                            append(" on RADIOVERSE — THE WORLD IS ON AIR.\n\nListen here: ")
+                                            append(station.streamUrl)
+                                        }
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "Listen to " + station.name)
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Share what you're listening to"))
+                                    }) {
+                                        Icon(Icons.Default.Share, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("SHARE THIS STATION")
+                                    }
                                     playbackError?.takeIf { it.isNotBlank() }?.let {
                                         Spacer(Modifier.height(12.dp))
                                         Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp)
