@@ -22,6 +22,15 @@ import coil.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
 import android.content.Intent
+import android.location.Geocoder
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +54,7 @@ private fun encodeStations(stations: List<RadioStation>): String {
             put("id", s.id); put("name", s.name); put("country", s.country); put("tags", s.tags)
             put("streamUrl", s.streamUrl); put("streamUrls", JSONArray(s.streamUrls))
             put("favicon", s.favicon); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk)
+            put("geoLat", s.geoLat ?: JSONObject.NULL); put("geoLong", s.geoLong ?: JSONObject.NULL); put("geoDistanceMeters", s.geoDistanceMeters ?: JSONObject.NULL)
         })
     }
     return array.toString()
@@ -58,7 +68,10 @@ private fun decodeStations(raw: String?): List<RadioStation> = try {
             val urls = o.optJSONArray("streamUrls") ?: JSONArray().put(o.optString("streamUrl"))
             add(RadioStation(o.optString("id"), o.optString("name"), o.optString("country"), o.optString("tags"),
                 o.optString("streamUrl"), (0 until urls.length()).map { urls.optString(it) },
-                o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk")))
+                o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk"),
+                o.optDouble("geoLat").takeIf { o.has("geoLat") && !o.isNull("geoLat") },
+                o.optDouble("geoLong").takeIf { o.has("geoLong") && !o.isNull("geoLong") },
+                o.optDouble("geoDistanceMeters").takeIf { o.has("geoDistanceMeters") && !o.isNull("geoDistanceMeters") }))
         }
     }
 } catch (_: Exception) { emptyList() }
@@ -103,6 +116,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var worldTourTab by remember { mutableStateOf(false) }
     var recentTab by remember { mutableStateOf(false) }
     var settingsTab by remember { mutableStateOf(false) }
+    var localRadioTab by remember { mutableStateOf(false) }
+    var localCity by remember { mutableStateOf("") }
+    var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var browseMode by remember { mutableStateOf("Popular") }
     var genreGroup by remember { mutableStateOf("Music") }
     val christmasCategoryActive = LocalDate.now() <= LocalDate.of(2027, 1, 1)
@@ -128,6 +145,55 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         }
     }
 
+    fun loadNearbyAt(latitude: Double, longitude: Double, label: String) {
+        localMessage = "Finding stations near " + label + "…"
+        selectedGenre = null
+        selectedCountry = null
+        browseMode = "Local"
+        runLoad {
+            val nearby = api.loadNearby(latitude, longitude, 50)
+            localMessage = if (nearby.isEmpty()) "No stations with mapped locations found within 50 km. Try a town or city search." else nearby.size.toString() + " nearby stations found around " + label + "."
+            nearby
+        }
+    }
+
+    fun requestNearbyLocation() {
+        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) { localMessage = "Allow location access to find nearby stations."; return }
+        localMessage = "Getting your location…"
+        try {
+            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                .addOnSuccessListener { location ->
+                    if (location != null) loadNearbyAt(location.latitude, location.longitude, "your location")
+                    else localMessage = "Couldn\u0027t get a location fix. Try searching by town or city."
+                }
+                .addOnFailureListener { localMessage = "Location unavailable. Try searching by town or city." }
+        } catch (_: SecurityException) { localMessage = "Location permission is needed to find nearby stations." }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) requestNearbyLocation()
+        else localMessage = "Location permission declined. You can search by town or city instead."
+    }
+
+    fun startLocalRadio() {
+        localRadioTab = true; worldTourTab = false; favouriteTab = false; recentTab = false; settingsTab = false; query = ""
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) requestNearbyLocation()
+        else locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    fun searchLocalCity(city: String) {
+        if (city.isBlank()) { localMessage = "Enter a town or city first."; return }
+        localMessage = "Looking up " + city + "…"
+        scope.launch {
+            try {
+                val address = withContext(Dispatchers.IO) { Geocoder(context, Locale.getDefault()).getFromLocationName(city, 1)?.firstOrNull() }
+                if (address == null) localMessage = "Couldn\u0027t find " + city + ". Try another place name."
+                else loadNearbyAt(address.latitude, address.longitude, address.locality ?: address.subAdminArea ?: city)
+            } catch (_: Exception) { localMessage = "Couldn\u0027t look up that place. Check your connection and try again." }
+        }
+    }
     fun refresh(term: String = query) {
         selectedGenre = null
         selectedCountry = null
@@ -169,11 +235,12 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(28.dp))
                     Text("RADIOVERSE", modifier = Modifier.padding(horizontal = 20.dp), color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
-                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab, onClick = { favouriteTab = false; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
-                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { worldTourTab = true; favouriteTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
-                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
-                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { recentTab = true; favouriteTab = false; worldTourTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
-                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
+                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab, onClick = { favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
+                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
                 }
             }
         ) {
@@ -333,7 +400,15 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     )
                 )
                 }
-                if (!worldTourTab && !settingsTab && !recentTab) {
+                if (localRadioTab) {
+                    Text("LOCAL RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text(localMessage, color = Color.LightGray, fontSize = 12.sp)
+                    Button(onClick = { startLocalRadio() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)) {
+                        Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(8.dp)); Text("FIND STATIONS NEAR ME", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedTextField(value = localCity, onValueChange = { localCity = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Or enter a town or city") }, trailingIcon = { IconButton(onClick = { searchLocalCity(localCity) }) { Icon(Icons.Default.Search, "Search location") } })
+                }
+                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Popular", "Genre", "Country").forEach { mode ->
@@ -397,6 +472,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
+                        localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
                         favouriteTab -> "YOUR FAVOURITES"
                         recentTab -> "RECENTLY PLAYED"
@@ -461,7 +537,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            listOf(station.country, if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
+                                            listOf(station.country, station.geoDistanceMeters?.let { String.format(Locale.getDefault(), "%.1f km away", it / 1000.0) } ?: "", if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
                                                 .filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
