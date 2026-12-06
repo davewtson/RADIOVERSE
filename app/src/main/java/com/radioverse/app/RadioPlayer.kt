@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -48,6 +49,7 @@ class RadioPlayer(context: Context) {
     private var streamIndex = 0
     var onError: ((String) -> Unit)? = null
     var onStreamChanged: ((String) -> Unit)? = null
+    var onTrackInfo: ((String, String) -> Unit)? = null
 
     init {
         val appContext = context.applicationContext
@@ -60,6 +62,16 @@ class RadioPlayer(context: Context) {
                 controller?.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         tryNextStream()
+                    }
+
+                    override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                        val rawTitle = mediaMetadata.title?.toString().orEmpty()
+                        val rawArtist = mediaMetadata.artist?.toString().orEmpty()
+                        val yearMatch = Regex("\\\\b(?:19|20)\\\\d{2}\\\\b").find("$rawTitle $rawArtist")
+                        val artist = rawArtist.ifBlank {
+                            if (rawTitle.contains(" - ")) rawTitle.substringBefore(" - ").trim() else ""
+                        }
+                        onTrackInfo?.invoke(artist, yearMatch?.value.orEmpty())
                     }
                 })
                 pendingStation?.let { play(it) }
