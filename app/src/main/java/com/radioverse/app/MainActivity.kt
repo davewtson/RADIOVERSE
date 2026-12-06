@@ -53,7 +53,7 @@ private fun encodeStations(stations: List<RadioStation>): String {
         array.put(JSONObject().apply {
             put("id", s.id); put("name", s.name); put("country", s.country); put("tags", s.tags)
             put("streamUrl", s.streamUrl); put("streamUrls", JSONArray(s.streamUrls))
-            put("favicon", s.favicon); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk)
+            put("favicon", s.favicon); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk); put("lastCheckTime", s.lastCheckTime)
             put("geoLat", s.geoLat ?: JSONObject.NULL); put("geoLong", s.geoLong ?: JSONObject.NULL); put("geoDistanceMeters", s.geoDistanceMeters ?: JSONObject.NULL)
         })
     }
@@ -68,7 +68,7 @@ private fun decodeStations(raw: String?): List<RadioStation> = try {
             val urls = o.optJSONArray("streamUrls") ?: JSONArray().put(o.optString("streamUrl"))
             add(RadioStation(o.optString("id"), o.optString("name"), o.optString("country"), o.optString("tags"),
                 o.optString("streamUrl"), (0 until urls.length()).map { urls.optString(it) },
-                o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk"),
+                o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk"), o.optString("lastCheckTime"),
                 o.optDouble("geoLat").takeIf { o.has("geoLat") && !o.isNull("geoLat") },
                 o.optDouble("geoLong").takeIf { o.has("geoLong") && !o.isNull("geoLong") },
                 o.optDouble("geoDistanceMeters").takeIf { o.has("geoDistanceMeters") && !o.isNull("geoDistanceMeters") }))
@@ -107,12 +107,18 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         player.onError = { message -> playbackError = message }
         player.onTrackInfo = { artist, year -> currentArtist = artist; currentYear = year }
         player.onStationChanged = { station -> current = station; currentArtist = ""; currentYear = "" }
+        player.onStationFailed = { station ->
+            failedStationIds = failedStationIds + station.id
+            libraryPrefs.edit().putStringSet("failed_station_ids", failedStationIds).apply()
+        }
     }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val libraryPrefs = remember { context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE) }
     var favouriteStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("favourites", "[]"))) }
     var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
+    var failedStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("failed_station_ids", emptySet())?.toSet() ?: emptySet()) }
+    var hiddenStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("hidden_station_ids", emptySet())?.toSet() ?: emptySet()) }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
     var favouriteTab by remember { mutableStateOf(false) }
     var artistsTab by remember { mutableStateOf(false) }
@@ -269,6 +275,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Text("Manage RADIOVERSE notification permission in Android settings.", color = Color.LightGray, fontSize = 13.sp)
                     TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text("Open notification settings") }
                     Spacer(Modifier.height(18.dp))
+                    Text("Station reliability", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("${failedStationIds.size} stations marked as unreliable on this device. ${hiddenStationIds.size} hidden.", color = Color.LightGray, fontSize = 13.sp)
+                    TextButton(onClick = { failedStationIds = emptySet(); hiddenStationIds = emptySet(); libraryPrefs.edit().remove("failed_station_ids").remove("hidden_station_ids").apply() }) { Text("Clear reliability flags and hidden stations") }
                     Text("About RADIOVERSE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     val appVersion = try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0" } catch (_: Exception) { "1.0" }
                     Text("Version $appVersion", color = Color.LightGray, fontSize = 13.sp)
@@ -522,11 +531,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         TextButton(onClick = { refresh() }) { Text("Try again") }
                     }
                     else -> {
-                        val visible = when {
+                        val visible = (when {
                             favouriteTab -> favouriteStations
                             recentTab -> recentStations
                             else -> stations
-                        }
+                        }).filterNot { it.id in hiddenStationIds }
                         LazyColumn(
                             Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 5.dp),
@@ -565,7 +574,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            listOf(station.country, station.geoDistanceMeters?.let { String.format(Locale.getDefault(), "%.1f km away", it / 1000.0) } ?: "", if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
+                                            listOf(station.country, station.geoDistanceMeters?.let { String.format(Locale.getDefault(), "%.1f km away", it / 1000.0) } ?: "", if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory OK" else "Not recently verified", if (station.id in failedStationIds) "Failed on this device" else "")
                                                 .filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
@@ -586,6 +595,18 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         context.startActivity(Intent.createChooser(shareIntent, "Share this station"))
                                     }) {
                                         Icon(Icons.Default.Share, "Share station", tint = Neon)
+                                    }
+                                    IconButton(onClick = {
+                                        failedStationIds = failedStationIds + station.id
+                                        libraryPrefs.edit().putStringSet("failed_station_ids", failedStationIds).apply()
+                                    }) {
+                                        Icon(Icons.Default.Flag, "Mark station as broken", tint = if (station.id in failedStationIds) Color(0xFFFF8A80) else Neon)
+                                    }
+                                    IconButton(onClick = {
+                                        hiddenStationIds = hiddenStationIds + station.id
+                                        libraryPrefs.edit().putStringSet("hidden_station_ids", hiddenStationIds).apply()
+                                    }) {
+                                        Icon(Icons.Default.VisibilityOff, "Hide station", tint = Neon)
                                     }
                                     IconButton(onClick = {
                                         if (station.id in favourites) {
