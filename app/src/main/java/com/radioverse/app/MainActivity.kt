@@ -103,6 +103,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var currentArtist by remember { mutableStateOf("") }
+    var currentTrackTitle by remember { mutableStateOf("") }
     var currentYear by remember { mutableStateOf("") }
     var playerExpanded by remember { mutableStateOf(false) }
 
@@ -114,8 +115,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
 
     SideEffect {
         player.onError = { message -> playbackError = message }
-        player.onTrackInfo = { artist, year -> currentArtist = artist; currentYear = year }
-        player.onStationChanged = { station -> current = station; currentArtist = ""; currentYear = "" }
+        player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
+        player.onStationChanged = { station -> current = station; currentArtist = ""; currentTrackTitle = ""; currentYear = "" }
     }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
     var favouriteTab by remember { mutableStateOf(false) }
@@ -341,6 +342,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
                                     playbackError = null
                                     currentArtist = ""
+                                    currentTrackTitle = ""
                                     currentYear = ""
                                     chosen.country.takeIf { it.isNotBlank() }?.let { country ->
                                         visitedCountries = visitedCountries + country
@@ -610,6 +612,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                             if (favouriteTab || recentTab) { favouriteTab = false; recentTab = false; settingsTab = false }
                                             playbackError = null
                                             currentArtist = ""
+                                            currentTrackTitle = ""
                                             currentYear = ""
                                             station.country.takeIf { it.isNotBlank() }?.let { country ->
                                                 visitedCountries = visitedCountries + country
@@ -690,8 +693,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                             Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
-                            val artistYear = listOf(currentArtist, currentYear).filter { it.isNotBlank() }.joinToString(" • ")
-                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: artistYear.ifBlank { "Artist/year not supplied by station" }
+                            val trackLine = listOf(currentArtist, currentTrackTitle).filter { it.isNotBlank() }.joinToString(" — ")
+                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: trackLine.ifBlank { "Waiting for song information…" }
                             Text(
                                 statusLine,
                                 color = if (playbackError.isNullOrBlank()) Color.LightGray else Color(0xFFFF8A80),
@@ -744,10 +747,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Text(station.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                     Spacer(Modifier.height(12.dp))
                                     Text(
-                                        currentArtist.ifBlank { "Artist information not supplied" },
+                                        currentTrackTitle.ifBlank { "Waiting for song information…" },
                                         color = Neon, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2
                                     )
-                                    Text(currentYear.ifBlank { " " }, color = Color.LightGray, fontSize = 15.sp)
+                                    Text(currentArtist, color = Color.LightGray, fontSize = 15.sp, maxLines = 1)
+                                    Text(currentYear, color = Color.LightGray, fontSize = 12.sp)
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         listOf(station.country, "LIVE RADIO").filter { it.isNotBlank() }.joinToString(" • "),
