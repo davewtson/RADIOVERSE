@@ -376,20 +376,31 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
 
                 current?.let { station ->
                     Row(
-                        Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(15.dp)).padding(14.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 58.dp, max = 72.dp)
+                            .background(CardBlue, RoundedCornerShape(13.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("NOW PLAYING", color = Neon, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(station.country, color = Color.LightGray, fontSize = 11.sp)
-                            playbackError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp) }
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Neon, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                            Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: station.country
+                            Text(
+                                statusLine,
+                                color = if (playbackError.isNullOrBlank()) Color.LightGray else Color(0xFFFF8A80),
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
                         }
-                        IconButton(onClick = { player.toggle() }) {
-                            Icon(Icons.Default.PauseCircleFilled, "Pause", tint = Neon, modifier = Modifier.size(36.dp))
+                        IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Default.PauseCircleFilled, "Pause", tint = Neon, modifier = Modifier.size(30.dp))
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(5.dp))
                 }
             }
         }
