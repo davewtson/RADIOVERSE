@@ -67,7 +67,7 @@ class RadioPlayer(context: Context) {
                     override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                         val rawTitle = mediaMetadata.title?.toString().orEmpty()
                         val rawArtist = mediaMetadata.artist?.toString().orEmpty()
-                        val yearMatch = Regex("\\\\b(?:19|20)\\\\d{2}\\\\b").find("$rawTitle $rawArtist")
+                        val yearMatch = Regex("""\b(?:19|20)\d{2}\b""").find("$rawTitle $rawArtist")
                         val artist = rawArtist.ifBlank {
                             if (rawTitle.contains(" - ")) rawTitle.substringBefore(" - ").trim() else ""
                         }
