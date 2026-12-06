@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.app.PendingIntent
 import android.net.Uri
+import androidx.media3.common.Metadata
+import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -64,7 +66,7 @@ class RadioPlayer(context: Context) {
     var onStationChanged: ((RadioStation) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onStreamChanged: ((String) -> Unit)? = null
-    var onTrackInfo: ((String, String) -> Unit)? = null
+    var onTrackInfo: ((String, String, String) -> Unit)? = null
 
     init {
         val appContext = context.applicationContext
@@ -79,17 +81,22 @@ class RadioPlayer(context: Context) {
                         tryNextStream()
                     }
 
+                    override fun onMetadata(metadata: Metadata) {
+                        for (index in 0 until metadata.length()) {
+                            val icyInfo = metadata[index] as? IcyInfo ?: continue
+                            publishTrackTitle(icyInfo.title.orEmpty(), "")
+                        }
+                    }
+
                     override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                         val rawTitle = mediaMetadata.title?.toString().orEmpty()
                         val rawArtist = mediaMetadata.artist?.toString().orEmpty()
                         val isStationLabel = activeStation?.let {
-                            rawTitle == it.name && rawArtist == it.country
+                            rawTitle == it.name && (rawArtist.isBlank() || rawArtist == it.country)
                         } ?: false
-                        val yearMatch = Regex("""\\b(?:19|20)\\d{2}\\b""").find("$rawTitle $rawArtist")
-                        val artist = if (isStationLabel) "" else rawArtist.ifBlank {
-                            if (rawTitle.contains(" - ")) rawTitle.substringBefore(" - ").trim() else ""
+                        if (!isStationLabel && (rawTitle.isNotBlank() || rawArtist.isNotBlank())) {
+                            publishTrackTitle(rawTitle, rawArtist)
                         }
-                        onTrackInfo?.invoke(artist, if (isStationLabel) "" else yearMatch?.value.orEmpty())
                     }
                 })
                 pendingStation?.let { play(it) }
@@ -98,6 +105,16 @@ class RadioPlayer(context: Context) {
                 onError?.invoke("Radio playback couldn't start. Please reopen RADIOVERSE.")
             }
         }, Executor { it.run() })
+    }
+
+    private fun publishTrackTitle(rawTitle: String, rawArtist: String) {
+        val title = rawTitle.trim()
+        val artistFromTitle = if (title.contains(" - ")) title.substringBefore(" - ").trim() else ""
+        val songFromTitle = if (title.contains(" - ")) title.substringAfter(" - ").trim() else title
+        val artist = rawArtist.trim().ifBlank { artistFromTitle }
+        val song = songFromTitle.takeUnless { it.equals(activeStation?.name, ignoreCase = true) }.orEmpty()
+        val year = Regex("""\b(?:19|20)\d{2}\b""").find("$title $rawArtist")?.value.orEmpty()
+        onTrackInfo?.invoke(artist, song, year)
     }
 
     fun play(station: RadioStation, alternatives: List<RadioStation> = emptyList()) {
