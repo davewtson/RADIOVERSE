@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -238,7 +239,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             drawerContent = {
                 ModalDrawerSheet(drawerContainerColor = CardBlue) {
                     Spacer(Modifier.height(28.dp))
-                    Text("RADIOVERSE", modifier = Modifier.padding(horizontal = 20.dp), color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Row(modifier = Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE logo", modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    }
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
                     NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
@@ -258,6 +263,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = Neon)
                     }
                     Spacer(Modifier.width(4.dp))
+                    Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE logo", modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
                 if (settingsTab) {
