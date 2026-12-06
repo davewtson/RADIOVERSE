@@ -148,7 +148,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     }
                 }
-                Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 3.sp)
                 if (christmasCategoryActive && !worldTourTab && !favouriteTab) {
                     Spacer(Modifier.height(12.dp))
                     Card(
