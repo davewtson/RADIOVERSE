@@ -39,7 +39,7 @@ class RadioPlayer(context: Context) {
 
     init {
         val appContext = context.applicationContext
-        appContext.startForegroundService(Intent(appContext, RadioPlaybackService::class.java))
+        appContext.startService(Intent(appContext, RadioPlaybackService::class.java))
         val token = SessionToken(appContext, ComponentName(appContext, RadioPlaybackService::class.java))
         val future = MediaController.Builder(appContext, token).buildAsync()
         future.addListener({
