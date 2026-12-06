@@ -378,20 +378,78 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CardMembership, contentDescription = null, tint = Neon)
-                        Spacer(Modifier.width(8.dp))
-                        Text("MY RADIO PASSPORT", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Text("${visitedCountries.size} countries", color = Color.LightGray, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    if (visitedCountries.isEmpty()) {
-                        Text("Your passport is waiting for its first stamp. Tune in to a station to get started!", color = Color.LightGray, fontSize = 12.sp)
-                    } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(visitedCountries.sorted()) { country ->
-                                AssistChip(onClick = { chooseCountry(country) }, label = { Text("✓ $country") })
+                    val passportMilestones = listOf(5, 10, 25, 50, 100)
+                    val nextPassportMilestone = passportMilestones.firstOrNull { it > visitedCountries.size }
+                    val passportProgress = if (nextPassportMilestone == null) 1f else (visitedCountries.size.toFloat() / nextPassportMilestone).coerceIn(0f, 1f)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF102B50))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(42.dp).background(Midnight, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.CardMembership, contentDescription = null, tint = Neon, modifier = Modifier.size(25.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("MY RADIO PASSPORT", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                    Text("Your personal journey around the airwaves", color = Color.LightGray, fontSize = 10.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(visitedCountries.size.toString(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                                    Text(if (visitedCountries.size == 1) "COUNTRY" else "COUNTRIES", color = Color.LightGray, fontSize = 8.sp, letterSpacing = 1.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (nextPassportMilestone == null) "WORLD EXPLORER" else "NEXT STAMP GOAL", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text(if (nextPassportMilestone == null) "All milestones reached!" else "${visitedCountries.size} / $nextPassportMilestone", color = Neon, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(progress = passportProgress, modifier = Modifier.fillMaxWidth().height(7.dp), color = Neon, trackColor = Midnight)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf(5, 10, 25, 50, 100).forEach { goal ->
+                                    val earned = visitedCountries.size >= goal
+                                    Surface(shape = RoundedCornerShape(8.dp), color = if (earned) Neon.copy(alpha = 0.18f) else Midnight.copy(alpha = 0.7f)) {
+                                        Text(if (earned) "★ $goal" else "$goal", modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = if (earned) Neon else Color.Gray, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("COUNTRY STAMPS", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { passportExpanded = !passportExpanded }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                    Text(if (passportExpanded) "SHOW LESS" else "VIEW ALL", color = Neon, fontSize = 10.sp)
+                                }
+                            }
+                            if (visitedCountries.isEmpty()) {
+                                Text("Your first stamp is waiting. Pick a country and listen to a station to begin!", color = Color.LightGray, fontSize = 11.sp)
+                            } else {
+                                val stampCountries = visitedCountries.sorted()
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(if (passportExpanded) stampCountries else stampCountries.take(5)) { country ->
+                                        Surface(
+                                            modifier = Modifier.width(104.dp).height(72.dp).clickable { chooseCountry(country) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Midnight,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, Neon.copy(alpha = 0.45f))
+                                        ) {
+                                            Column(Modifier.fillMaxSize().padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                Icon(Icons.Default.Public, contentDescription = null, tint = Neon, modifier = Modifier.size(20.dp))
+                                                Spacer(Modifier.height(3.dp))
+                                                Text(country, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                Text("VISITED", color = Neon, fontSize = 7.sp, letterSpacing = 1.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!passportExpanded && stampCountries.size > 5) {
+                                    Text("+ ${stampCountries.size - 5} more stamps collected", color = Color.LightGray, fontSize = 9.sp)
+                                }
                             }
                         }
                     }
