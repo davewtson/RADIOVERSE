@@ -45,7 +45,8 @@ class RadioBrowserApi {
                         item.optString("lastcheckoktime_iso8601"),
                         item.optDouble("geo_lat").takeIf { !item.isNull("geo_lat") },
                         item.optDouble("geo_long").takeIf { !item.isNull("geo_long") },
-                        item.optDouble("geo_distance").takeIf { !item.isNull("geo_distance") }
+                        item.optDouble("geo_distance").takeIf { !item.isNull("geo_distance") },
+                        item.optString("homepage")
                     )
                 )
             }
