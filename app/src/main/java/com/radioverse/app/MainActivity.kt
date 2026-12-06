@@ -183,10 +183,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = Neon)
                     }
                     Spacer(Modifier.width(4.dp))
-                    Column {
-                        Text("RADIOVERSE", color = Neon, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                        Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
-                    }
+                    Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
                 if (settingsTab) {
                     Text("SETTINGS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -203,33 +200,31 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Text("Version $appVersion", color = Color.LightGray, fontSize = 13.sp)
                     Text("THE WORLD IS ON AIR", color = Neon, fontSize = 12.sp, letterSpacing = 2.sp)
                 } else if (christmasCategoryActive && !worldTourTab && !favouriteTab && !recentTab) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(5.dp))
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { chooseGenre("christmas") },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF102B50))
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("🎄", fontSize = 42.sp)
+                            Text("🎄", fontSize = 30.sp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("CHRISTMAS RADIO", color = Color(0xFFFFD66B), fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                                Text("Festive stations from around the world", color = Color.White, fontSize = 11.sp)
+                                Text("CHRISTMAS RADIO", color = Color(0xFFFFD66B), fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                Text("Festive stations worldwide", color = Color.White, fontSize = 10.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = "Open Christmas radio", tint = Neon)
                         }
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(7.dp))
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("The world is only one tap away.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Pick a country and discover its radio stations — or let RADIOVERSE surprise you.", color = Color.LightGray, fontSize = 13.sp)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(4.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -322,8 +317,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 )
                 }
                 if (!worldTourTab && !settingsTab && !recentTab) {
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Popular", "Genre", "Country").forEach { mode ->
                         FilterChip(
                             selected = browseMode == mode,
@@ -413,8 +408,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                         LazyColumn(
                             Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            contentPadding = PaddingValues(vertical = 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             items(visible, key = { it.id }) { station ->
                                 Row(
@@ -434,18 +429,18 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                             }
                                             player.play(station)
                                         }
-                                        .padding(13.dp),
+                                        .padding(9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(48.dp).background(Midnight, RoundedCornerShape(12.dp)),
+                                        Modifier.size(42.dp).background(Midnight, RoundedCornerShape(10.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (station.favicon.startsWith("http")) {
                                             AsyncImage(model = station.favicon, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
                                         } else Icon(Icons.Default.Radio, null, tint = Neon)
                                     }
-                                    Spacer(Modifier.width(12.dp))
+                                    Spacer(Modifier.width(9.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
@@ -479,7 +474,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 58.dp, max = 72.dp)
+                            .heightIn(min = 54.dp, max = 62.dp)
                             .background(CardBlue, RoundedCornerShape(13.dp))
                             .clickable { playerExpanded = true }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
