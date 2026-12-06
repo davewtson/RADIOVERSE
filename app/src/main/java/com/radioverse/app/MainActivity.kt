@@ -297,7 +297,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Spacer(Modifier.height(12.dp))
                     Text("YOUR DESTINATION STATIONS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                } else {
+                } else if (!settingsTab) {
                     OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -439,14 +439,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (station.favicon.startsWith("http")) {
-                                            AsyncImage(model = station.favicon, contentDescription = "\${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
+                                            AsyncImage(model = station.favicon, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
                                         } else Icon(Icons.Default.Radio, null, tint = Neon)
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            listOf(station.country, if (station.bitrate > 0) "\${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
+                                            listOf(station.country, if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
                                                 .filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
