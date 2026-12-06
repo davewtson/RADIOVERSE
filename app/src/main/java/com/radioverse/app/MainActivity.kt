@@ -112,6 +112,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var countries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedCountry by remember { mutableStateOf<String?>(null) }
+    var randomDestination by remember { mutableStateOf<String?>(null) }
+    var randomStationName by remember { mutableStateOf<String?>(null) }
 
     fun runLoad(block: suspend () -> List<RadioStation>) {
         scope.launch {
@@ -246,6 +248,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 val picks = api.load("")
                                 if (picks.isNotEmpty()) {
                                     val chosen = picks.random()
+                                    randomDestination = chosen.country.ifBlank { "Country unavailable" }
+                                    randomStationName = chosen.name
                                     current = chosen
                                     recentStations = (listOf(chosen) + recentStations.filterNot { it.id == chosen.id }).take(20)
                                     libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
@@ -267,6 +271,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Icon(Icons.Default.Shuffle, null)
                         Spacer(Modifier.width(8.dp))
                         Text("TAKE ME SOMEWHERE", fontWeight = FontWeight.Bold)
+                    }
+                    randomDestination?.let { destination ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = CardBlue),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text("YOUR RANDOM DESTINATION", color = Neon, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                                Text(destination, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                randomStationName?.let { Text(it, color = Color.LightGray, fontSize = 12.sp, maxLines = 1) }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text("CHOOSE YOUR DESTINATION", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
