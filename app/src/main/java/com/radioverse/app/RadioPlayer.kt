@@ -55,6 +55,8 @@ class RadioPlaybackService : MediaSessionService() {
     private val metadataHttp = OkHttpClient()
     private var metadataJob: Job? = null
     private var lastDirectoryTrack = ""
+    private var lastStreamMetadataAt = 0L
+    private var activeMetadataStationId = ""
 
     private fun publishStreamMetadata(rawTitle: String, rawArtist: String) {
         val value = rawTitle.trim()
@@ -63,6 +65,7 @@ class RadioPlaybackService : MediaSessionService() {
         val artist = rawArtist.trim().ifBlank { parsed.first }
         val title = if (artist.isNotBlank() && value.contains(" - ")) parsed.second else value
         val year = Regex("""\b(?:19|20)\d{2}\b""").find("$value $artist")?.value.orEmpty()
+        lastStreamMetadataAt = System.currentTimeMillis()
         trackInfoListener?.invoke(artist, title, year)
     }
 
@@ -82,8 +85,18 @@ class RadioPlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 metadataJob?.cancel()
                 lastDirectoryTrack = ""
-                val stationId = mediaItem?.mediaId.orEmpty()
-                if (stationId.isNotBlank()) startDirectoryMetadataFallback(stationId)
+                lastStreamMetadataAt = 0L
+                activeMetadataStationId = mediaItem?.mediaId.orEmpty()
+                if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && activeMetadataStationId.isNotBlank()) {
+                    startDirectoryMetadataFallback(activeMetadataStationId)
+                } else {
+                    metadataJob?.cancel()
+                    metadataJob = null
+                }
             }
 
             override fun onMetadata(metadata: Metadata) {
@@ -95,6 +108,7 @@ class RadioPlaybackService : MediaSessionService() {
                             val rawTitle = entry.title.orEmpty()
                             if (rawTitle.isNotBlank()) {
                                 val (artist, title, year) = parseIcyTitle(rawTitle)
+                                lastStreamMetadataAt = System.currentTimeMillis()
                                 trackInfoListener?.invoke(artist, title, year)
                             }
                         }
@@ -139,8 +153,10 @@ class RadioPlaybackService : MediaSessionService() {
         metadataJob = metadataScope.launch {
             // Tuneping indexes public stream metadata and Icecast/Shoutcast status pages.
             // Poll conservatively to respect its anonymous per-IP daily quota.
-            while (isActive) {
+            while (isActive && player.isPlaying && activeMetadataStationId == stationId) {
                 try {
+                    // Prefer live stream metadata. The directory is only a fallback when
+                    // the stream has not supplied a title recently.
                     val result = withContext(Dispatchers.IO) {
                         val url = "https://api.tuneping.com/v1/now-playing?station_ids=" +
                             Uri.encode(stationId) + "&max_age_seconds=900"
@@ -157,7 +173,8 @@ class RadioPlaybackService : MediaSessionService() {
                             }
                         }
                     }
-                    if (result != null) {
+                    if (result != null && System.currentTimeMillis() - lastStreamMetadataAt > 10 * 60 * 1000L) {
+                        val rowStationId = result.optJSONObject("station")?.optString("id").orEmpty()
                         val classification = result.optString("classification")
                         val artist = result.optString("artist").trim()
                         val title = result.optString("title").trim()
@@ -166,7 +183,7 @@ class RadioPlaybackService : MediaSessionService() {
                             val instant = java.time.Instant.parse(confirmedAt)
                             java.time.Duration.between(instant, java.time.Instant.now()).seconds in 0..900
                         } catch (_: Exception) { false }
-                        if (classification == "song" && artist.isNotBlank() && title.isNotBlank() && fresh) {
+                        if (rowStationId == stationId && classification == "song" && artist.isNotBlank() && title.isNotBlank() && fresh) {
                             val fingerprint = "$artist|$title"
                             if (fingerprint != lastDirectoryTrack) {
                                 lastDirectoryTrack = fingerprint
@@ -179,7 +196,7 @@ class RadioPlaybackService : MediaSessionService() {
                 } catch (_: Exception) {
                     // The stream listener remains the primary source; directory fallback is best-effort.
                 }
-                delay(120_000)
+                delay(300_000)
             }
         }
     }
