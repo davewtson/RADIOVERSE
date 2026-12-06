@@ -764,6 +764,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     )
                                     Text(currentArtist, color = Color.LightGray, fontSize = 15.sp, maxLines = 1)
                                     Text(currentYear, color = Color.LightGray, fontSize = 12.sp)
+                                    TextButton(onClick = {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tuneping.com")))
+                                    }) {
+                                        Text("Metadata by Tuneping", color = Color.LightGray, fontSize = 10.sp)
+                                    }
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         listOf(station.country, "LIVE RADIO").filter { it.isNotBlank() }.joinToString(" • "),
