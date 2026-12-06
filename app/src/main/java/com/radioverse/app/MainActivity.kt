@@ -282,7 +282,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
-                        worldTourTab -> "WORLD TOUR DESTINATIONS"\n                        favouriteTab -> "YOUR FAVOURITES"
+                        worldTourTab -> "WORLD TOUR DESTINATIONS"
+                        favouriteTab -> "YOUR FAVOURITES"
                         selectedGenre != null -> "STATIONS: ${selectedGenre!!.uppercase()}"
                         selectedCountry != null -> "STATIONS IN ${selectedCountry!!.uppercase()}"
                         browseMode == "Search" -> "SEARCH RESULTS"
