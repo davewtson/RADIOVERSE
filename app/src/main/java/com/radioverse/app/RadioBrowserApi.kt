@@ -60,6 +60,26 @@ class RadioBrowserApi {
         return stationsFrom(getArray(path))
     }
 
+
+    suspend fun loadArtistStations(artist: String): List<RadioStation> {
+        val term = artist.trim()
+        if (term.isBlank()) return emptyList()
+        val encoded = URLEncoder.encode(term, "UTF-8")
+        val matches = stationsFrom(getArray(
+            "stations/search?name=$encoded&limit=100&hidebroken=true&order=clickcount&reverse=true"
+        ))
+        return matches
+            .filter { it.name.contains(term, ignoreCase = true) }
+            .distinctBy { it.id }
+            .sortedWith(
+                compareBy<RadioStation> {
+                    if (it.name.equals(term, ignoreCase = true)) 0
+                    else if (it.name.startsWith(term, ignoreCase = true)) 1
+                    else 2
+                }.thenByDescending { it.bitrate }
+            )
+    }
+
     suspend fun loadNearby(latitude: Double, longitude: Double, radiusKm: Int = 50): List<RadioStation> {
         require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
         val path = "stations/search?geo_lat=" + latitude + "&geo_long=" + longitude + "&geo_distance=" + (radiusKm * 1000) + "&has_geo_info=true&limit=200&hidebroken=true"
