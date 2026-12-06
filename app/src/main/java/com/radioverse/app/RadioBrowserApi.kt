@@ -37,7 +37,11 @@ class RadioBrowserApi {
                         item.optString("country"),
                         item.optString("tags"),
                         streams.first(),
-                        streams
+                        streams,
+                        item.optString("favicon"),
+                        item.optInt("bitrate"),
+                        item.optString("codec"),
+                        item.optInt("lastcheckok") == 1
                     )
                 )
             }
