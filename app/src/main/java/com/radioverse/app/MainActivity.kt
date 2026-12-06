@@ -443,7 +443,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(displayedCategories) { genre ->
                             AssistChip(
-                                onClick = { chooseGenre(genreTags[genre] ?: genre.lowercase()) },
+                                onClick = { if (genre == "Local Radio") startLocalRadio() else chooseGenre(genreTags[genre] ?: genre.lowercase()) },
                                 label = { Text(genre) },
                                 colors = AssistChipDefaults.assistChipColors(
                                     containerColor = if (selectedGenre == (genreTags[genre] ?: genre.lowercase())) Neon else CardBlue,
