@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -85,6 +87,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var playbackError by remember { mutableStateOf<String?>(null) }
     var currentArtist by remember { mutableStateOf("") }
     var currentYear by remember { mutableStateOf("") }
+    var playerExpanded by remember { mutableStateOf(false) }
 
     SideEffect {
         player.onError = { message -> playbackError = message }
@@ -478,6 +481,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             .fillMaxWidth()
                             .heightIn(min = 58.dp, max = 72.dp)
                             .background(CardBlue, RoundedCornerShape(13.dp))
+                            .clickable { playerExpanded = true }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -500,6 +504,68 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                     }
                     Spacer(Modifier.height(5.dp))
+                }
+                if (playerExpanded) {
+                    current?.let { station ->
+                        Dialog(
+                            onDismissRequest = { playerExpanded = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)
+                        ) {
+                            Surface(modifier = Modifier.fillMaxSize(), color = Midnight) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { playerExpanded = false }) {
+                                            Icon(Icons.Default.ArrowBack, contentDescription = "Back to stations", tint = Neon)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text("NOW PLAYING", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Spacer(Modifier.width(48.dp))
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Box(
+                                        modifier = Modifier.size(230.dp).background(CardBlue, RoundedCornerShape(28.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (station.favicon.startsWith("http")) {
+                                            AsyncImage(
+                                                model = station.favicon,
+                                                contentDescription = "\${station.name} station artwork",
+                                                modifier = Modifier.fillMaxSize().padding(12.dp)
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Neon, modifier = Modifier.size(112.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(34.dp))
+                                    Text(station.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        currentArtist.ifBlank { "Artist information not supplied" },
+                                        color = Neon, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2
+                                    )
+                                    Text(currentYear.ifBlank { " " }, color = Color.LightGray, fontSize = 15.sp)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        listOf(station.country, "LIVE RADIO").filter { it.isNotBlank() }.joinToString(" • "),
+                                        color = Color.LightGray, fontSize = 12.sp, letterSpacing = 1.sp
+                                    )
+                                    playbackError?.takeIf { it.isNotBlank() }?.let {
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = { player.toggle() }, modifier = Modifier.size(76.dp)) {
+                                        Icon(Icons.Default.PauseCircleFilled, contentDescription = "Play or pause", tint = Neon, modifier = Modifier.size(68.dp))
+                                    }
+                                    Spacer(Modifier.height(32.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
