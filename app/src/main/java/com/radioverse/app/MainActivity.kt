@@ -49,13 +49,23 @@ private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
 
+private fun stationArtworkUrl(station: RadioStation): String {
+    val supplied = station.favicon.trim()
+    if (supplied.startsWith("https://") || supplied.startsWith("http://")) return supplied
+    val homepage = station.homepage.trim()
+    if (homepage.startsWith("https://") || homepage.startsWith("http://")) {
+        return "https://www.google.com/s2/favicons?domain_url=" + android.net.Uri.encode(homepage) + "&sz=256"
+    }
+    return ""
+}
+
 private fun encodeStations(stations: List<RadioStation>): String {
     val array = JSONArray()
     stations.forEach { s ->
         array.put(JSONObject().apply {
             put("id", s.id); put("name", s.name); put("country", s.country); put("tags", s.tags)
             put("streamUrl", s.streamUrl); put("streamUrls", JSONArray(s.streamUrls))
-            put("favicon", s.favicon); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk); put("lastCheckTime", s.lastCheckTime)
+            put("favicon", s.favicon); put("homepage", s.homepage); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk); put("lastCheckTime", s.lastCheckTime)
             put("geoLat", s.geoLat ?: JSONObject.NULL); put("geoLong", s.geoLong ?: JSONObject.NULL); put("geoDistanceMeters", s.geoDistanceMeters ?: JSONObject.NULL)
         })
     }
@@ -73,7 +83,7 @@ private fun decodeStations(raw: String?): List<RadioStation> = try {
                 o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk"), o.optString("lastCheckTime"),
                 o.optDouble("geoLat").takeIf { o.has("geoLat") && !o.isNull("geoLat") },
                 o.optDouble("geoLong").takeIf { o.has("geoLong") && !o.isNull("geoLong") },
-                o.optDouble("geoDistanceMeters").takeIf { o.has("geoDistanceMeters") && !o.isNull("geoDistanceMeters") }))
+                o.optDouble("geoDistanceMeters").takeIf { o.has("geoDistanceMeters") && !o.isNull("geoDistanceMeters") }, o.optString("homepage")))
         }
     }
 } catch (_: Exception) { emptyList() }
@@ -627,8 +637,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         Modifier.size(42.dp).background(Midnight, RoundedCornerShape(10.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (station.favicon.startsWith("http")) {
-                                            AsyncImage(model = station.favicon, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
+                                        val artworkUrl = stationArtworkUrl(station)
+                                        if (artworkUrl.isNotBlank()) {
+                                            AsyncImage(model = artworkUrl, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
                                         } else Icon(Icons.Default.Radio, null, tint = Neon)
                                     }
                                     Spacer(Modifier.width(9.dp))
@@ -733,10 +744,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         modifier = Modifier.size(230.dp).background(CardBlue, RoundedCornerShape(28.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (station.favicon.startsWith("http")) {
+                                        val artworkUrl = stationArtworkUrl(station)
+                                        if (artworkUrl.isNotBlank()) {
                                             AsyncImage(
-                                                model = station.favicon,
-                                                contentDescription = "\${station.name} station artwork",
+                                                model = artworkUrl,
+                                                contentDescription = "${station.name} station artwork",
                                                 modifier = Modifier.fillMaxSize().padding(12.dp)
                                             )
                                         } else {
