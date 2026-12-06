@@ -95,6 +95,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val passportPrefs = remember { context.getSharedPreferences("radioverse_passport", android.content.Context.MODE_PRIVATE) }
     var visitedCountries by remember { mutableStateOf(passportPrefs.getStringSet("visited", emptySet())?.toSet() ?: emptySet()) }
     var query by remember { mutableStateOf("") }
+    var artistRadioSearch by remember { mutableStateOf(false) }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
@@ -195,6 +196,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         }
     }
     fun refresh(term: String = query) {
+        artistRadioSearch = false
         selectedGenre = null
         selectedCountry = null
         browseMode = if (term.isBlank()) "Popular" else "Search"
@@ -388,8 +390,24 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     placeholder = { Text("Search stations") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
-                        IconButton(onClick = { refresh(query) }) {
-                            Icon(Icons.Default.ArrowForward, "Search")
+                        Row {
+                            IconButton(onClick = { refresh(query) }) {
+                                Icon(Icons.Default.ArrowForward, "Search stations")
+                            }
+                            IconButton(onClick = {
+                                favouriteTab = false
+                                worldTourTab = false
+                                recentTab = false
+                                localRadioTab = false
+                                settingsTab = false
+                                artistRadioSearch = true
+                                browseMode = "Search"
+                                selectedGenre = null
+                                selectedCountry = null
+                                runLoad { api.loadArtistStations(query) }
+                            }) {
+                                Icon(Icons.Default.MusicNote, "Find artist radio")
+                            }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
@@ -478,6 +496,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         recentTab -> "RECENTLY PLAYED"
                         selectedGenre != null -> "STATIONS: ${selectedGenre!!.uppercase()}"
                         selectedCountry != null -> "STATIONS IN ${selectedCountry!!.uppercase()}"
+                        artistRadioSearch -> "ARTIST RADIO MATCHES"
                         browseMode == "Search" -> "SEARCH RESULTS"
                         else -> "POPULAR AROUND THE WORLD"
                     },
