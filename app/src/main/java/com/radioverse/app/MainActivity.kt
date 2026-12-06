@@ -96,6 +96,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val context = LocalContext.current
     val passportPrefs = remember { context.getSharedPreferences("radioverse_passport", android.content.Context.MODE_PRIVATE) }
     var visitedCountries by remember { mutableStateOf(passportPrefs.getStringSet("visited", emptySet())?.toSet() ?: emptySet()) }
+    var passportExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var artistRadioSearch by remember { mutableStateOf(false) }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
