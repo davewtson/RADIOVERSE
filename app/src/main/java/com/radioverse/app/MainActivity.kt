@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,13 +30,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val player = RadioPlayer(this)
-        setContent {
-            RadioverseScreen(RadioBrowserApi(), player)
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
+        setContent { RadioverseScreen(RadioBrowserApi(), player) }
     }
 }
 
@@ -50,13 +45,18 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var error by remember { mutableStateOf<String?>(null) }
     var favourites by remember { mutableStateOf(setOf<String>()) }
     var favouriteTab by remember { mutableStateOf(false) }
+    var browseMode by remember { mutableStateOf("Popular") }
+    var genres by remember { mutableStateOf<List<String>>(emptyList()) }
+    var countries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
+    var selectedCountry by remember { mutableStateOf<String?>(null) }
 
-    fun refresh(term: String = query) {
+    fun runLoad(block: suspend () -> List<RadioStation>) {
         scope.launch {
             loading = true
             error = null
             try {
-                stations = api.load(term)
+                stations = block()
             } catch (e: Exception) {
                 error = e.message ?: "Unable to load stations"
             }
@@ -64,7 +64,38 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         }
     }
 
-    LaunchedEffect(Unit) { refresh("") }
+    fun refresh(term: String = query) {
+        selectedGenre = null
+        selectedCountry = null
+        browseMode = if (term.isBlank()) "Popular" else "Search"
+        runLoad { api.load(term) }
+    }
+
+    fun chooseGenre(genre: String) {
+        query = ""
+        browseMode = "Genre"
+        selectedGenre = genre
+        selectedCountry = null
+        runLoad { api.loadByTag(genre) }
+    }
+
+    fun chooseCountry(country: String) {
+        query = ""
+        browseMode = "Country"
+        selectedCountry = country
+        selectedGenre = null
+        runLoad { api.loadByCountry(country) }
+    }
+
+    LaunchedEffect(Unit) {
+        refresh("")
+        try {
+            genres = api.popularTags()
+            countries = api.popularCountries()
+        } catch (_: Exception) {
+            // The main station list remains usable if category lists are unavailable.
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Neon, background = Midnight, surface = CardBlue)) {
         Scaffold(
@@ -86,9 +117,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
             }
         ) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)
-            ) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(20.dp))
                 Text("RADIOVERSE", color = Neon, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                 Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 3.sp)
@@ -98,7 +127,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Search stations or countries") },
+                    placeholder = { Text("Search stations") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         IconButton(onClick = { refresh(query) }) {
@@ -112,27 +141,79 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         unfocusedTextColor = Color.White
                     )
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Popular", "Genre", "Country").forEach { mode ->
+                        FilterChip(
+                            selected = browseMode == mode,
+                            onClick = {
+                                favouriteTab = false
+                                browseMode = mode
+                                query = ""
+                                selectedGenre = null
+                                selectedCountry = null
+                                if (mode == "Popular") refresh("")
+                            },
+                            label = { Text(mode) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Neon,
+                                selectedLabelColor = Midnight,
+                                labelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                if (browseMode == "Genre") {
+                    Text("CHOOSE A GENRE", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(genres) { genre ->
+                            AssistChip(
+                                onClick = { chooseGenre(genre) },
+                                label = { Text(genre) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedGenre == genre) Neon else CardBlue,
+                                    labelColor = if (selectedGenre == genre) Midnight else Color.White
+                                )
+                            )
+                        }
+                    }
+                } else if (browseMode == "Country") {
+                    Text("CHOOSE A COUNTRY", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(countries) { country ->
+                            AssistChip(
+                                onClick = { chooseCountry(country) },
+                                label = { Text(country) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedCountry == country) Neon else CardBlue,
+                                    labelColor = if (selectedCountry == country) Midnight else Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    if (favouriteTab) "YOUR FAVOURITES"
-                    else if (query.isBlank()) "POPULAR AROUND THE WORLD" else "SEARCH RESULTS",
-                    color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+                    when {
+                        favouriteTab -> "YOUR FAVOURITES"
+                        selectedGenre != null -> "STATIONS: ${selectedGenre!!.uppercase()}"
+                        selectedCountry != null -> "STATIONS IN ${selectedCountry!!.uppercase()}"
+                        browseMode == "Search" -> "SEARCH RESULTS"
+                        else -> "POPULAR AROUND THE WORLD"
+                    },
+                    color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
                 )
 
                 when {
-                    loading -> Box(
-                        Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) { CircularProgressIndicator(color = Neon) }
-
-                    error != null -> Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center
-                    ) {
+                    loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Neon)
+                    }
+                    error != null -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                         Text(error ?: "Something went wrong", color = Color.LightGray)
                         TextButton(onClick = { refresh() }) { Text("Try again") }
                     }
-
                     else -> {
                         val visible = if (favouriteTab) stations.filter { it.id in favourites } else stations
                         LazyColumn(
@@ -154,9 +235,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Box(
                                         Modifier.size(42.dp).background(Midnight, RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.Radio, null, tint = Neon)
-                                    }
+                                    ) { Icon(Icons.Default.Radio, null, tint = Neon) }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -171,8 +250,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         else favourites + station.id
                                     }) {
                                         Icon(
-                                            if (station.id in favourites) Icons.Default.Favorite
-                                            else Icons.Default.FavoriteBorder,
+                                            if (station.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                             null, tint = Neon
                                         )
                                     }
