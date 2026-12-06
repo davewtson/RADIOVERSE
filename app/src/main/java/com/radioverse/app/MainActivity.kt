@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
@@ -57,9 +58,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var worldTourTab by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("Popular") }
     var genreGroup by remember { mutableStateOf("Music") }
-    val musicGenres = listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
+    val christmasCategoryActive = LocalDate.now() <= LocalDate.of(2027, 1, 1)
+    val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
     val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
-    val genreTags = mapOf("Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
+    val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
     var countries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedCountry by remember { mutableStateOf<String?>(null) }
