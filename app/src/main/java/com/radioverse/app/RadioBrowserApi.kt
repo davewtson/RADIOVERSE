@@ -42,6 +42,7 @@ class RadioBrowserApi {
                         item.optInt("bitrate"),
                         item.optString("codec"),
                         item.optInt("lastcheckok") == 1,
+                        item.optString("lastcheckoktime_iso8601"),
                         item.optDouble("geo_lat").takeIf { !item.isNull("geo_lat") },
                         item.optDouble("geo_long").takeIf { !item.isNull("geo_long") },
                         item.optDouble("geo_distance").takeIf { !item.isNull("geo_distance") }
