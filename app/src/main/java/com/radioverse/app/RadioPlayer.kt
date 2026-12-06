@@ -6,10 +6,12 @@ import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import java.util.concurrent.Executor
 
@@ -19,7 +21,14 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this).build()
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android) RADIOVERSE/1.0")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(20000)
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .build()
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
@@ -35,7 +44,10 @@ class RadioPlaybackService : MediaSessionService() {
 class RadioPlayer(context: Context) {
     private var controller: MediaController? = null
     private var pendingStation: RadioStation? = null
+    private var activeStation: RadioStation? = null
+    private var streamIndex = 0
     var onError: ((String) -> Unit)? = null
+    var onStreamChanged: ((String) -> Unit)? = null
 
     init {
         val appContext = context.applicationContext
@@ -47,7 +59,7 @@ class RadioPlayer(context: Context) {
                 controller = future.get()
                 controller?.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
-                        onError?.invoke("This station couldn't be played. Try another stream.")
+                        tryNextStream()
                     }
                 })
                 pendingStation?.let { play(it) }
@@ -64,12 +76,33 @@ class RadioPlayer(context: Context) {
             pendingStation = station
             return
         }
+        activeStation = station
+        streamIndex = 0
+        startCurrentStream()
+    }
+
+    private fun startCurrentStream() {
+        val active = controller ?: return
+        val station = activeStation ?: return
+        val url = station.streamUrls.getOrNull(streamIndex) ?: station.streamUrl
         try {
-            active.setMediaItem(MediaItem.fromUri(station.streamUrl))
+            onError?.invoke("")
+            onStreamChanged?.invoke(url)
+            active.setMediaItem(MediaItem.fromUri(url))
             active.prepare()
             active.playWhenReady = true
         } catch (_: Exception) {
-            onError?.invoke("This station has an unsupported or invalid stream.")
+            tryNextStream()
+        }
+    }
+
+    private fun tryNextStream() {
+        val station = activeStation ?: return
+        if (streamIndex + 1 < station.streamUrls.size) {
+            streamIndex++
+            startCurrentStream()
+        } else {
+            onError?.invoke("Couldn't connect to this station. Its stream may be offline or incompatible.")
         }
     }
 
