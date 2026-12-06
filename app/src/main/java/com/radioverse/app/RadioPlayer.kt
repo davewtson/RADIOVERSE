@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.net.Uri
 import androidx.media3.common.Metadata
 import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -31,13 +32,23 @@ class RadioPlaybackService : MediaSessionService() {
             val value = rawTitle.trim()
             val artist = if (value.contains(" - ")) value.substringBefore(" - ").trim() else ""
             val title = if (value.contains(" - ")) value.substringAfter(" - ").trim() else value
-            val year = Regex("""\\b(?:19|20)\\d{2}\\b""").find(value)?.value.orEmpty()
+            val year = Regex("""\b(?:19|20)\d{2}\b""").find(value)?.value.orEmpty()
             return Triple(artist, title, year)
         }
     }
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
+
+    private fun publishStreamMetadata(rawTitle: String, rawArtist: String) {
+        val value = rawTitle.trim()
+        if (value.isBlank()) return
+        val parsed = parseIcyTitle(value)
+        val artist = rawArtist.trim().ifBlank { parsed.first }
+        val title = if (artist.isNotBlank() && value.contains(" - ")) parsed.second else value
+        val year = Regex("""\b(?:19|20)\d{2}\b""").find("$value $artist")?.value.orEmpty()
+        trackInfoListener?.invoke(artist, title, year)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -53,12 +64,37 @@ class RadioPlaybackService : MediaSessionService() {
         // does not reliably forward timed stream metadata to the app UI.
         player.addListener(object : Player.Listener {
             override fun onMetadata(metadata: Metadata) {
+                var id3Title = ""
+                var id3Artist = ""
                 for (index in 0 until metadata.length()) {
-                    val icyInfo = metadata[index] as? IcyInfo ?: continue
-                    val rawTitle = icyInfo.title.orEmpty()
-                    if (rawTitle.isBlank()) continue
-                    val (artist, title, year) = parseIcyTitle(rawTitle)
-                    trackInfoListener?.invoke(artist, title, year)
+                    when (val entry = metadata[index]) {
+                        is IcyInfo -> {
+                            val rawTitle = entry.title.orEmpty()
+                            if (rawTitle.isNotBlank()) {
+                                val (artist, title, year) = parseIcyTitle(rawTitle)
+                                trackInfoListener?.invoke(artist, title, year)
+                            }
+                        }
+                        is TextInformationFrame -> {
+                            when (entry.id) {
+                                "TIT2" -> id3Title = entry.value.orEmpty()
+                                "TPE1", "TPE2" -> if (id3Artist.isBlank()) id3Artist = entry.value.orEmpty()
+                            }
+                        }
+                    }
+                }
+                if (id3Title.isNotBlank()) publishStreamMetadata(id3Title, id3Artist)
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val title = mediaMetadata.title?.toString().orEmpty()
+                val stationTitle = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                if (title.isNotBlank() && !title.equals(stationTitle, ignoreCase = true)) {
+                    publishStreamMetadata(
+                        title,
+                        mediaMetadata.artist?.toString().orEmpty()
+                            .ifBlank { mediaMetadata.albumArtist?.toString().orEmpty() }
+                    )
                 }
             }
         })
