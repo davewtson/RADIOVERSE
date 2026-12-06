@@ -51,7 +51,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var favourites by remember { mutableStateOf(setOf<String>()) }
     var favouriteTab by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("Popular") }
-    var genres by remember { mutableStateOf<List<String>>(emptyList()) }
+    var genreGroup by remember { mutableStateOf("Music") }
+    val musicGenres = listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
+    val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
+    val genreTags = mapOf("Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
     var countries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedCountry by remember { mutableStateOf<String?>(null) }
@@ -95,7 +98,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     LaunchedEffect(Unit) {
         refresh("")
         try {
-            genres = (listOf("Blues") + api.popularTags()).distinctBy { it.lowercase() }
             countries = api.popularCountries()
         } catch (_: Exception) {
             // The main station list remains usable if category lists are unavailable.
@@ -170,15 +172,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
 
                 if (browseMode == "Genre") {
-                    Text("CHOOSE A GENRE", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Music", "Radio").forEach { group ->
+                            FilterChip(selected = genreGroup == group, onClick = { genreGroup = group; selectedGenre = null }, label = { Text(group) })
+                        }
+                    }
+                    Text(if (genreGroup == "Music") "MUSIC GENRES" else "RADIO CATEGORIES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    val displayedCategories = if (genreGroup == "Music") musicGenres else radioCategories
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        items(genres) { genre ->
+                        items(displayedCategories) { genre ->
                             AssistChip(
-                                onClick = { chooseGenre(genre) },
+                                onClick = { chooseGenre(genreTags[genre] ?: genre.lowercase()) },
                                 label = { Text(genre) },
                                 colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = if (selectedGenre == genre) Neon else CardBlue,
-                                    labelColor = if (selectedGenre == genre) Midnight else Color.White
+                                    containerColor = if (selectedGenre == (genreTags[genre] ?: genre.lowercase())) Neon else CardBlue,
+                                    labelColor = if (selectedGenre == (genreTags[genre] ?: genre.lowercase())) Midnight else Color.White
                                 )
                             )
                         }
