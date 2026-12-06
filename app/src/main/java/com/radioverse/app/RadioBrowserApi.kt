@@ -53,7 +53,12 @@ class RadioBrowserApi {
         return stationsFrom(getArray("stations/bytag/$encoded?limit=80&hidebroken=true&order=clickcount&reverse=true"))
     }
 
-    suspend fun loadByCountryCode(code: String): List<RadioStation> {\n        val safeCode = URLEncoder.encode(code, "UTF-8")\n        return stationsFrom(getArray("stations/bycountrycodeexact/$safeCode?limit=250&hidebroken=true&order=clickcount&reverse=true"))\n    }\n\n    suspend fun loadByCountry(country: String): List<RadioStation> {
+    suspend fun loadByCountryCode(code: String): List<RadioStation> {
+        val safeCode = URLEncoder.encode(code, "UTF-8")
+        return stationsFrom(getArray("stations/bycountrycodeexact/$safeCode?limit=250&hidebroken=true&order=clickcount&reverse=true"))
+    }
+
+    suspend fun loadByCountry(country: String): List<RadioStation> {
         val encoded = URLEncoder.encode(country, "UTF-8").replace("+", "%20")
         return stationsFrom(getArray("stations/bycountry/$encoded?limit=80&hidebroken=true&order=clickcount&reverse=true"))
     }
