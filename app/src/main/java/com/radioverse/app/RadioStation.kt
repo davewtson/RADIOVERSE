@@ -10,5 +10,8 @@ data class RadioStation(
     val favicon: String = "",
     val bitrate: Int = 0,
     val codec: String = "",
-    val lastCheckOk: Boolean = false
+    val lastCheckOk: Boolean = false,
+    val geoLat: Double? = null,
+    val geoLong: Double? = null,
+    val geoDistanceMeters: Double? = null
 )
