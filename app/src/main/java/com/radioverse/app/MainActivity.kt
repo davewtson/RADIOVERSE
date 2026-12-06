@@ -4,6 +4,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -168,7 +179,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(6.dp))
                     Text("The world is only one tap away.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("Pick a country and discover its radio stations — or let RADIOVERSE surprise you.", color = Color.LightGray, fontSize = 13.sp)
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
+                    RadioGlobe(onCountrySelected = { chooseCountry(it) })
+                    Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
                             runLoad {
@@ -403,6 +416,104 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(5.dp))
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun RadioGlobe(onCountrySelected: (String) -> Unit) {
+    val destinations = listOf(
+        Triple("Ireland", -8f, 53f),
+        Triple("United Kingdom", -2f, 54f),
+        Triple("France", 2f, 46f),
+        Triple("United States", -98f, 39f),
+        Triple("Brazil", -52f, -10f),
+        Triple("India", 78f, 22f),
+        Triple("Japan", 138f, 37f),
+        Triple("Australia", 134f, -25f)
+    )
+    var rotation by remember { mutableFloatStateOf(0f) }
+    var selected by remember { mutableStateOf("Ireland") }
+    Canvas(
+        Modifier.fillMaxWidth().height(238.dp)
+            .pointerInput(rotation) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    rotation = (rotation + drag.x / size.width * 150f) % 360f
+                }
+            }
+            .pointerInput(rotation) {
+                detectTapGestures { tap ->
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val radius = size.height * 0.43f
+                    val hit = destinations.mapNotNull { item ->
+                        val longitude = Math.toRadians((item.second + rotation).toDouble())
+                        val latitude = Math.toRadians(item.third.toDouble())
+                        val x = cx + (cos(latitude) * sin(longitude)).toFloat() * radius
+                        val y = cy - sin(latitude).toFloat() * radius
+                        val distance = (Offset(x, y) - tap).getDistance()
+                        if (distance < 28f) item.first to distance else null
+                    }.minByOrNull { it.second }
+                    if (hit != null) {
+                        selected = hit.first
+                        onCountrySelected(hit.first)
+                    }
+                }
+            }
+    ) {
+        val radius = size.height * 0.43f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val globe = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center.x-radius, center.y-radius, center.x+radius, center.y+radius)) }
+        drawCircle(Color(0xFF0A3156), radius, center)
+        drawCircle(Neon.copy(alpha = 0.65f), radius, center, style = Stroke(width = 2.dp.toPx()))
+        clipPath(globe) {
+            // Longitude and latitude lines create a recognisable spherical grid.
+            for (i in -2..2) {
+                val factor = i / 3f
+                val width = radius * (1f - abs(factor) * 0.72f)
+                drawOval(Color(0xFF35BFFF).copy(alpha = 0.28f), topLeft = Offset(center.x-width, center.y-radius), size = androidx.compose.ui.geometry.Size(width*2f, radius*2f), style = Stroke(width = 1.dp.toPx()))
+                val y = center.y + factor * radius
+                val half = radius * kotlin.math.sqrt(1f-factor*factor)
+                drawLine(Color(0xFF35BFFF).copy(alpha = 0.24f), Offset(center.x-half,y), Offset(center.x+half,y), strokeWidth = 1.dp.toPx())
+            }
+            // Simplified illuminated continent silhouettes.
+            val land = Color(0xFF25A879).copy(alpha = 0.82f)
+            fun landmass(points: List<Pair<Float,Float>>) {
+                val path = Path()
+                points.forEachIndexed { index, p ->
+                    val x = center.x + p.first * radius
+                    val y = center.y + p.second * radius
+                    if (index == 0) path.moveTo(x,y) else path.lineTo(x,y)
+                }
+                path.close()
+                drawPath(path, land)
+            }
+            landmass(listOf(-0.82f to -0.55f, -0.50f to -0.78f, -0.20f to -0.55f, -0.28f to -0.18f, -0.50f to 0.02f, -0.60f to 0.42f, -0.78f to 0.18f))
+            landmass(listOf(-0.42f to 0.18f, -0.18f to 0.22f, -0.10f to 0.58f, -0.28f to 0.92f, -0.42f to 0.55f))
+            landmass(listOf(-0.04f to -0.60f, 0.22f to -0.78f, 0.55f to -0.62f, 0.82f to -0.35f, 0.60f to -0.08f, 0.35f to -0.20f, 0.18f to 0.02f, 0.02f to -0.18f))
+            landmass(listOf(0.20f to 0.04f, 0.42f to 0.10f, 0.50f to 0.48f, 0.32f to 0.82f, 0.12f to 0.42f))
+            landmass(listOf(0.62f to 0.48f, 0.90f to 0.42f, 0.94f to 0.68f, 0.72f to 0.78f))
+            destinations.forEach { item ->
+                val lon = Math.toRadians((item.second + rotation).toDouble())
+                val lat = Math.toRadians(item.third.toDouble())
+                val x = center.x + (cos(lat) * sin(lon)).toFloat() * radius
+                val y = center.y - sin(lat).toFloat() * radius
+                val depth = cos(lon).toFloat()
+                if (depth > -0.12f) {
+                    drawCircle(Color.White.copy(alpha = 0.9f), 5.dp.toPx(), Offset(x,y))
+                    drawCircle(Neon, 2.7.dp.toPx(), Offset(x,y))
+                }
+            }
+        }
+        drawContext.canvas.nativeCanvas.apply {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 11.sp.toPx()
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            drawText("DRAG TO ROTATE  •  TAP A DESTINATION", center.x, size.height - 5.dp.toPx(), paint)
         }
     }
 }
