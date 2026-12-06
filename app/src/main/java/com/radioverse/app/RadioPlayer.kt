@@ -21,6 +21,18 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import java.util.concurrent.Executor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 
 @UnstableApi
 class RadioPlaybackService : MediaSessionService() {
@@ -39,6 +51,10 @@ class RadioPlaybackService : MediaSessionService() {
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
+    private val metadataScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val metadataHttp = OkHttpClient()
+    private var metadataJob: Job? = null
+    private var lastDirectoryTrack = ""
 
     private fun publishStreamMetadata(rawTitle: String, rawArtist: String) {
         val value = rawTitle.trim()
@@ -63,6 +79,13 @@ class RadioPlaybackService : MediaSessionService() {
         // ICY metadata belongs to the actual ExoPlayer in this service. A MediaController
         // does not reliably forward timed stream metadata to the app UI.
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                metadataJob?.cancel()
+                lastDirectoryTrack = ""
+                val stationId = mediaItem?.mediaId.orEmpty()
+                if (stationId.isNotBlank()) startDirectoryMetadataFallback(stationId)
+            }
+
             override fun onMetadata(metadata: Metadata) {
                 var id3Title = ""
                 var id3Artist = ""
@@ -111,9 +134,61 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
     }
 
+    private fun startDirectoryMetadataFallback(stationId: String) {
+        metadataJob?.cancel()
+        metadataJob = metadataScope.launch {
+            // Tuneping indexes public stream metadata and Icecast/Shoutcast status pages.
+            // Poll conservatively to respect its anonymous per-IP daily quota.
+            while (isActive) {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val url = "https://api.tuneping.com/v1/now-playing?station_ids=" +
+                            Uri.encode(stationId) + "&max_age_seconds=900"
+                        val request = Request.Builder().url(url)
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .header("Accept", "application/json")
+                            .build()
+                        metadataHttp.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) null
+                            else {
+                                val root = JSONObject(response.body?.string().orEmpty())
+                                val rows = root.optJSONArray("data")
+                                if (rows == null || rows.length() == 0) null else rows.optJSONObject(0)
+                            }
+                        }
+                    }
+                    if (result != null) {
+                        val classification = result.optString("classification")
+                        val artist = result.optString("artist").trim()
+                        val title = result.optString("title").trim()
+                        val confirmedAt = result.optString("confirmed_at")
+                        val fresh = try {
+                            val instant = java.time.Instant.parse(confirmedAt)
+                            java.time.Duration.between(instant, java.time.Instant.now()).seconds in 0..900
+                        } catch (_: Exception) { false }
+                        if (classification == "song" && artist.isNotBlank() && title.isNotBlank() && fresh) {
+                            val fingerprint = "$artist|$title"
+                            if (fingerprint != lastDirectoryTrack) {
+                                lastDirectoryTrack = fingerprint
+                                val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                    .find("$artist $title")?.value.orEmpty()
+                                trackInfoListener?.invoke(artist, title, year)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // The stream listener remains the primary source; directory fallback is best-effort.
+                }
+                delay(120_000)
+            }
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = mediaSession
 
     override fun onDestroy() {
+        metadataJob?.cancel()
+        metadataScope.cancel()
         mediaSession.release()
         player.release()
         super.onDestroy()
