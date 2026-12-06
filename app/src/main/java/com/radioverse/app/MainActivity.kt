@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 private val Midnight = Color(0xFF071426)
@@ -38,6 +39,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val passportPrefs = remember { context.getSharedPreferences("radioverse_passport", android.content.Context.MODE_PRIVATE) }
+    var visitedCountries by remember { mutableStateOf(passportPrefs.getStringSet("visited", emptySet())?.toSet() ?: emptySet()) }
     var query by remember { mutableStateOf("") }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
@@ -50,6 +54,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var error by remember { mutableStateOf<String?>(null) }
     var favourites by remember { mutableStateOf(setOf<String>()) }
     var favouriteTab by remember { mutableStateOf(false) }
+    var worldTourTab by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("Popular") }
     var genreGroup by remember { mutableStateOf("Music") }
     val musicGenres = listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
@@ -111,13 +116,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 NavigationBar(containerColor = CardBlue) {
                     NavigationBarItem(
                         selected = !favouriteTab,
-                        onClick = { favouriteTab = false },
+                        onClick = { favouriteTab = false; worldTourTab = false },
                         icon = { Icon(Icons.Default.Public, null) },
                         label = { Text("Explore") }
                     )
                     NavigationBarItem(
+                        selected = worldTourTab,
+                        onClick = { worldTourTab = true; favouriteTab = false },
+                        icon = { Icon(Icons.Default.Explore, null) },
+                        label = { Text("World Tour") }
+                    )
+                    NavigationBarItem(
                         selected = favouriteTab,
-                        onClick = { favouriteTab = true },
+                        onClick = { favouriteTab = true; worldTourTab = false },
                         icon = { Icon(Icons.Default.Favorite, null) },
                         label = { Text("Favourites") }
                     )
@@ -129,7 +140,65 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Text("RADIOVERSE", color = Neon, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                 Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 3.sp)
                 Spacer(Modifier.height(18.dp))
-                OutlinedTextField(
+                if (worldTourTab) {
+                    Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("The world is only one tap away.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Pick a country and discover its radio stations — or let RADIOVERSE surprise you.", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = {
+                            runLoad {
+                                val picks = api.load("")
+                                if (picks.isNotEmpty()) {
+                                    val chosen = picks.random()
+                                    current = chosen
+                                    playbackError = null
+                                    chosen.country.takeIf { it.isNotBlank() }?.let { country ->
+                                        visitedCountries = visitedCountries + country
+                                        passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
+                                    }
+                                    player.play(chosen)
+                                }
+                                picks
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)
+                    ) {
+                        Icon(Icons.Default.Shuffle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("TAKE ME SOMEWHERE", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("CHOOSE YOUR DESTINATION", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(countries) { country ->
+                            AssistChip(onClick = { chooseCountry(country) }, label = { Text(country) })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CardMembership, contentDescription = null, tint = Neon)
+                        Spacer(Modifier.width(8.dp))
+                        Text("MY RADIO PASSPORT", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text("${visitedCountries.size} countries", color = Color.LightGray, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (visitedCountries.isEmpty()) {
+                        Text("Your passport is waiting for its first stamp. Tune in to a station to get started!", color = Color.LightGray, fontSize = 12.sp)
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(visitedCountries.sorted()) { country ->
+                                AssistChip(onClick = { chooseCountry(country) }, label = { Text("✓ $country") })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("YOUR DESTINATION STATIONS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -148,6 +217,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         unfocusedTextColor = Color.White
                     )
                 )
+                }
+                if (!worldTourTab) {
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Popular", "Genre", "Country").forEach { mode ->
@@ -207,10 +278,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
 
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
-                        favouriteTab -> "YOUR FAVOURITES"
+                        worldTourTab -> "WORLD TOUR DESTINATIONS"\n                        favouriteTab -> "YOUR FAVOURITES"
                         selectedGenre != null -> "STATIONS: ${selectedGenre!!.uppercase()}"
                         selectedCountry != null -> "STATIONS IN ${selectedCountry!!.uppercase()}"
                         browseMode == "Search" -> "SEARCH RESULTS"
@@ -241,6 +313,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         .clickable {
                                             current = station
                                             playbackError = null
+                                            station.country.takeIf { it.isNotBlank() }?.let { country ->
+                                                visitedCountries = visitedCountries + country
+                                                passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
+                                            }
                                             player.play(station)
                                         }
                                         .padding(13.dp),
