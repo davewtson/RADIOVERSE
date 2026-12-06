@@ -103,6 +103,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var currentYear by remember { mutableStateOf("") }
     var playerExpanded by remember { mutableStateOf(false) }
 
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val libraryPrefs = remember { context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE) }
+    var favouriteStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("favourites", "[]"))) }
+    var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
+    var failedStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("failed_station_ids", emptySet())?.toSet() ?: emptySet()) }
+    var hiddenStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("hidden_station_ids", emptySet())?.toSet() ?: emptySet()) }
+
     SideEffect {
         player.onError = { message -> playbackError = message }
         player.onTrackInfo = { artist, year -> currentArtist = artist; currentYear = year }
@@ -112,13 +120,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             libraryPrefs.edit().putStringSet("failed_station_ids", failedStationIds).apply()
         }
     }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val libraryPrefs = remember { context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE) }
-    var favouriteStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("favourites", "[]"))) }
-    var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
-    var failedStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("failed_station_ids", emptySet())?.toSet() ?: emptySet()) }
-    var hiddenStationIds by remember { mutableStateOf(libraryPrefs.getStringSet("hidden_station_ids", emptySet())?.toSet() ?: emptySet()) }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
     var favouriteTab by remember { mutableStateOf(false) }
     var artistsTab by remember { mutableStateOf(false) }
