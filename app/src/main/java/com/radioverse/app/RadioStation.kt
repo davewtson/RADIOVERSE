@@ -1,0 +1,2 @@
+package com.radioverse.app
+data class RadioStation(val id:String,val name:String,val country:String,val tags:String,val streamUrl:String)
