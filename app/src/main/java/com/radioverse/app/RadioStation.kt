@@ -11,6 +11,7 @@ data class RadioStation(
     val bitrate: Int = 0,
     val codec: String = "",
     val lastCheckOk: Boolean = false,
+    val lastCheckTime: String = "",
     val geoLat: Double? = null,
     val geoLong: Double? = null,
     val geoDistanceMeters: Double? = null
