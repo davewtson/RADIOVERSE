@@ -14,5 +14,6 @@ data class RadioStation(
     val lastCheckTime: String = "",
     val geoLat: Double? = null,
     val geoLong: Double? = null,
-    val geoDistanceMeters: Double? = null
+    val geoDistanceMeters: Double? = null,
+    val homepage: String = ""
 )
