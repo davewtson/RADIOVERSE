@@ -132,35 +132,34 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         }
     }
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     MaterialTheme(colorScheme = darkColorScheme(primary = Neon, background = Midnight, surface = CardBlue)) {
-        Scaffold(
-            containerColor = Midnight,
-            bottomBar = {
-                NavigationBar(containerColor = CardBlue) {
-                    NavigationBarItem(
-                        selected = !favouriteTab,
-                        onClick = { favouriteTab = false; worldTourTab = false },
-                        icon = { Icon(Icons.Default.Public, null) },
-                        label = { Text("Explore") }
-                    )
-                    NavigationBarItem(
-                        selected = worldTourTab,
-                        onClick = { worldTourTab = true; favouriteTab = false },
-                        icon = { Icon(Icons.Default.Explore, null) },
-                        label = { Text("World Tour") }
-                    )
-                    NavigationBarItem(
-                        selected = favouriteTab,
-                        onClick = { favouriteTab = true; worldTourTab = false },
-                        icon = { Icon(Icons.Default.Favorite, null) },
-                        label = { Text("Favourites") }
-                    )
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = CardBlue) {
+                    Spacer(Modifier.height(28.dp))
+                    Text("RADIOVERSE", modifier = Modifier.padding(horizontal = 20.dp), color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab, onClick = { favouriteTab = false; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { worldTourTab = true; favouriteTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
                 }
             }
-        ) { padding ->
+        ) {
+        Scaffold(containerColor = Midnight) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(20.dp))
-                Text("RADIOVERSE", color = Neon, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = Neon)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Column {
+                        Text("RADIOVERSE", color = Neon, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+                    }
+                }
                 Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 3.sp)
                 if (christmasCategoryActive && !worldTourTab && !favouriteTab) {
                     Spacer(Modifier.height(12.dp))
@@ -431,6 +430,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(5.dp))
                 }
             }
+        }
         }
     }
 }
