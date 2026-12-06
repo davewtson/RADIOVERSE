@@ -106,6 +106,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     SideEffect {
         player.onError = { message -> playbackError = message }
         player.onTrackInfo = { artist, year -> currentArtist = artist; currentYear = year }
+        player.onStationChanged = { station -> current = station; currentArtist = ""; currentYear = "" }
     }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -329,7 +330,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         visitedCountries = visitedCountries + country
                                         passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
                                     }
-                                    player.play(chosen)
+                                    player.play(chosen, picks)
                                 }
                                 picks
                             }
@@ -539,7 +540,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                                 visitedCountries = visitedCountries + country
                                                 passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
                                             }
-                                            player.play(station)
+                                            player.play(station, visible)
                                         }
                                         .padding(9.dp),
                                     verticalAlignment = Alignment.CenterVertically
