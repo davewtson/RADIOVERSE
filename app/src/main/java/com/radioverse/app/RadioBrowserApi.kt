@@ -55,7 +55,24 @@ class RadioBrowserApi {
 
     suspend fun loadByCountryCode(code: String): List<RadioStation> {
         val safeCode = URLEncoder.encode(code, "UTF-8")
-        return stationsFrom(getArray("stations/bycountrycodeexact/$safeCode?limit=250&hidebroken=true&order=clickcount&reverse=true"))
+        val stations = stationsFrom(getArray("stations/bycountrycodeexact/$safeCode?limit=500&hidebroken=true&order=clickcount&reverse=true"))
+        if (!code.equals("ie", ignoreCase = true)) return stations
+
+        val featured = listOf(
+            "q102", "radio nova", "east coast fm", "98fm", "fm104", "spin 1038",
+            "sunshine 106.8", "today fm", "newstalk", "rte radio 1", "rte 2fm",
+            "rte lyric", "rte gold", "rte pulse", "rte 2xm", "raidio na gaeltachta",
+            "raidio na life", "classic hits", "christmas fm", "dublin city fm",
+            "highland radio", "iradio", "ocean fm", "galway bay fm", "midwest radio",
+            "radio kerry", "beat 102", "wlr", "south east radio", "kfm", "kclr",
+            "lmfm", "midlands 103", "clare fm", "live 95", "tipp fm", "red fm",
+            "cork 96", "c103", "shannonside", "northern sound"
+        )
+        fun priority(station: RadioStation): Int {
+            val name = station.name.lowercase()
+            return featured.indexOfFirst { name.contains(it) }.let { if (it < 0) Int.MAX_VALUE else it }
+        }
+        return stations.sortedWith(compareBy<RadioStation> { priority(it) }.thenByDescending { it.name })
     }
 
     suspend fun loadByCountry(country: String): List<RadioStation> {
