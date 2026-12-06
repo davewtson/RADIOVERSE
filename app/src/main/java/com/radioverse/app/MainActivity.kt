@@ -115,6 +115,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
     var favouriteTab by remember { mutableStateOf(false) }
+    var artistsTab by remember { mutableStateOf(false) }
     var worldTourTab by remember { mutableStateOf(false) }
     var recentTab by remember { mutableStateOf(false) }
     var settingsTab by remember { mutableStateOf(false) }
@@ -238,12 +239,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(28.dp))
                     Text("RADIOVERSE", modifier = Modifier.padding(horizontal = 20.dp), color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
-                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab, onClick = { favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
-                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
-                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
-                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
-                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
-                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
+                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
+                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
+                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
                 }
             }
         ) {
@@ -293,6 +295,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
                 Spacer(Modifier.height(7.dp))
+                if (artistsTab) {
+                    Text("ARTIST RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Find stations dedicated to your favourite artists.", color = Color.LightGray, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                }
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(6.dp))
@@ -388,7 +395,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Search stations") },
+                    placeholder = { Text(if (artistsTab) "Enter an artist name" else "Search stations") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         Row {
@@ -427,7 +434,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     OutlinedTextField(value = localCity, onValueChange = { localCity = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Or enter a town or city") }, trailingIcon = { IconButton(onClick = { searchLocalCity(localCity) }) { Icon(Icons.Default.Search, "Search location") } })
                 }
-                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab) {
+                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Popular", "Genre", "Country").forEach { mode ->
@@ -491,6 +498,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
+                        artistsTab -> if (artistRadioSearch) "ARTIST RADIO MATCHES" else "SEARCH FOR AN ARTIST"
                         localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
                         favouriteTab -> "YOUR FAVOURITES"
