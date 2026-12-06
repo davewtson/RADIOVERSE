@@ -6,5 +6,9 @@ data class RadioStation(
     val country: String,
     val tags: String,
     val streamUrl: String,
-    val streamUrls: List<String> = listOf(streamUrl)
+    val streamUrls: List<String> = listOf(streamUrl),
+    val favicon: String = "",
+    val bitrate: Int = 0,
+    val codec: String = "",
+    val lastCheckOk: Boolean = false
 )
