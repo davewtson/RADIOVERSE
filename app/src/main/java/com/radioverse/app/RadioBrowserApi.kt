@@ -41,7 +41,10 @@ class RadioBrowserApi {
                         item.optString("favicon"),
                         item.optInt("bitrate"),
                         item.optString("codec"),
-                        item.optInt("lastcheckok") == 1
+                        item.optInt("lastcheckok") == 1,
+                        item.optDouble("geo_lat").takeIf { !item.isNull("geo_lat") },
+                        item.optDouble("geo_long").takeIf { !item.isNull("geo_long") },
+                        item.optDouble("geo_distance").takeIf { !item.isNull("geo_distance") }
                     )
                 )
             }
@@ -55,6 +58,12 @@ class RadioBrowserApi {
             "stations/search?name=${URLEncoder.encode(query, "UTF-8")}&limit=80&hidebroken=true&order=clickcount&reverse=true"
         }
         return stationsFrom(getArray(path))
+    }
+
+    suspend fun loadNearby(latitude: Double, longitude: Double, radiusKm: Int = 50): List<RadioStation> {
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
+        val path = "stations/search?geo_lat=" + latitude + "&geo_long=" + longitude + "&geo_distance=" + (radiusKm * 1000) + "&has_geo_info=true&limit=200&hidebroken=true"
+        return stationsFrom(getArray(path)).sortedBy { it.geoDistanceMeters ?: Double.MAX_VALUE }
     }
 
     suspend fun loadByTag(tag: String): List<RadioStation> {
