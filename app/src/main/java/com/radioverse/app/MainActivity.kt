@@ -92,13 +92,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         browseMode = "Country"
         selectedCountry = country
         selectedGenre = null
-        runLoad { api.loadByCountry(country) }
+        runLoad { if (country.equals("Ireland", ignoreCase = true)) api.loadByCountryCode("ie") else api.loadByCountry(country) }
     }
 
     LaunchedEffect(Unit) {
         refresh("")
         try {
-            countries = api.popularCountries()
+            countries = listOf("Ireland") + api.popularCountries().filterNot { it.equals("Ireland", ignoreCase = true) }
         } catch (_: Exception) {
             // The main station list remains usable if category lists are unavailable.
         }
