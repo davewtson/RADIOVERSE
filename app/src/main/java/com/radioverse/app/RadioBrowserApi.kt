@@ -24,15 +24,20 @@ class RadioBrowserApi {
     private fun stationsFrom(array: JSONArray): List<RadioStation> = buildList {
         for (i in 0 until array.length()) {
             val item = array.getJSONObject(i)
-            val stream = item.optString("url_resolved").ifBlank { item.optString("url") }
-            if (stream.startsWith("http")) {
+            val resolved = item.optString("url_resolved")
+            val original = item.optString("url")
+            val streams = listOf(resolved, original)
+                .filter { it.startsWith("http://") || it.startsWith("https://") }
+                .distinct()
+            if (streams.isNotEmpty()) {
                 add(
                     RadioStation(
                         item.optString("stationuuid"),
                         item.optString("name", "Unknown station"),
                         item.optString("country"),
                         item.optString("tags"),
-                        stream
+                        streams.first(),
+                        streams
                     )
                 )
             }
