@@ -16,6 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import coil.compose.AsyncImage
+import org.json.JSONArray
+import org.json.JSONObject
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +35,31 @@ import java.time.LocalDate
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
+
+private fun encodeStations(stations: List<RadioStation>): String {
+    val array = JSONArray()
+    stations.forEach { s ->
+        array.put(JSONObject().apply {
+            put("id", s.id); put("name", s.name); put("country", s.country); put("tags", s.tags)
+            put("streamUrl", s.streamUrl); put("streamUrls", JSONArray(s.streamUrls))
+            put("favicon", s.favicon); put("bitrate", s.bitrate); put("codec", s.codec); put("lastCheckOk", s.lastCheckOk)
+        })
+    }
+    return array.toString()
+}
+
+private fun decodeStations(raw: String?): List<RadioStation> = try {
+    val array = JSONArray(raw ?: "[]")
+    buildList {
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            val urls = o.optJSONArray("streamUrls") ?: JSONArray().put(o.optString("streamUrl"))
+            add(RadioStation(o.optString("id"), o.optString("name"), o.optString("country"), o.optString("tags"),
+                o.optString("streamUrl"), (0 until urls.length()).map { urls.optString(it) },
+                o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"), o.optBoolean("lastCheckOk")))
+        }
+    }
+} catch (_: Exception) { emptyList() }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,9 +92,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var favourites by remember { mutableStateOf(setOf<String>()) }
+    val libraryPrefs = remember { context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE) }
+    var favouriteStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("favourites", "[]"))) }
+    var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
+    var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
     var favouriteTab by remember { mutableStateOf(false) }
     var worldTourTab by remember { mutableStateOf(false) }
+    var recentTab by remember { mutableStateOf(false) }
+    var settingsTab by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("Popular") }
     var genreGroup by remember { mutableStateOf("Music") }
     val christmasCategoryActive = LocalDate.now() <= LocalDate.of(2027, 1, 1)
@@ -131,7 +166,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab, onClick = { favouriteTab = false; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
                     NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { worldTourTab = true; favouriteTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
-                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { favouriteTab = true; worldTourTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { recentTab = true; favouriteTab = false; worldTourTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
+                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
                 }
             }
         ) {
@@ -148,7 +185,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Text("THE WORLD IS ON AIR", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     }
                 }
-                if (christmasCategoryActive && !worldTourTab && !favouriteTab) {
+                if (settingsTab) {
+                    Text("SETTINGS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Text("Playback", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("RADIOVERSE automatically tries an alternate stream when a station's main stream fails.", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(Modifier.height(18.dp))
+                    Text("Notifications", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Manage RADIOVERSE notification permission in Android settings.", color = Color.LightGray, fontSize = 13.sp)
+                    TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text("Open notification settings") }
+                    Spacer(Modifier.height(18.dp))
+                    Text("About RADIOVERSE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    val appVersion = try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0" } catch (_: Exception) { "1.0" }
+                    Text("Version $appVersion", color = Color.LightGray, fontSize = 13.sp)
+                    Text("THE WORLD IS ON AIR", color = Neon, fontSize = 12.sp, letterSpacing = 2.sp)
+                } else if (christmasCategoryActive && !worldTourTab && !favouriteTab && !recentTab) {
                     Spacer(Modifier.height(12.dp))
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { chooseGenre("christmas") },
@@ -198,6 +249,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 if (picks.isNotEmpty()) {
                                     val chosen = picks.random()
                                     current = chosen
+                                    recentStations = (listOf(chosen) + recentStations.filterNot { it.id == chosen.id }).take(20)
+                                    libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
                                     playbackError = null
                                     currentArtist = ""
                                     currentYear = ""
@@ -265,7 +318,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     )
                 )
                 }
-                if (!worldTourTab) {
+                if (!worldTourTab && !settingsTab && !recentTab) {
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Popular", "Genre", "Country").forEach { mode ->
@@ -331,6 +384,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     when {
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
                         favouriteTab -> "YOUR FAVOURITES"
+                        recentTab -> "RECENTLY PLAYED"
                         selectedGenre != null -> "STATIONS: ${selectedGenre!!.uppercase()}"
                         selectedCountry != null -> "STATIONS IN ${selectedCountry!!.uppercase()}"
                         browseMode == "Search" -> "SEARCH RESULTS"
@@ -340,6 +394,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 )
 
                 when {
+                    settingsTab -> Spacer(Modifier.weight(1f))
                     loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Neon)
                     }
@@ -348,7 +403,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         TextButton(onClick = { refresh() }) { Text("Try again") }
                     }
                     else -> {
-                        val visible = if (favouriteTab) stations.filter { it.id in favourites } else stations
+                        val visible = when {
+                            favouriteTab -> favouriteStations
+                            recentTab -> recentStations
+                            else -> stations
+                        }
                         LazyColumn(
                             Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 10.dp),
@@ -360,6 +419,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         .background(CardBlue, RoundedCornerShape(14.dp))
                                         .clickable {
                                             current = station
+                                            recentStations = (listOf(station) + recentStations.filterNot { it.id == station.id }).take(20)
+                                            libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
+                                            if (favouriteTab || recentTab) { favouriteTab = false; recentTab = false; settingsTab = false }
                                             playbackError = null
                                             currentArtist = ""
                                             currentYear = ""
@@ -373,21 +435,31 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(42.dp).background(Midnight, RoundedCornerShape(12.dp)),
+                                        Modifier.size(48.dp).background(Midnight, RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.Center
-                                    ) { Icon(Icons.Default.Radio, null, tint = Neon) }
+                                    ) {
+                                        if (station.favicon.startsWith("http")) {
+                                            AsyncImage(model = station.favicon, contentDescription = "\${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
+                                        } else Icon(Icons.Default.Radio, null, tint = Neon)
+                                    }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            listOf(station.country, station.tags.substringBefore(","))
+                                            listOf(station.country, if (station.bitrate > 0) "\${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory verified" else "")
                                                 .filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
                                     }
                                     IconButton(onClick = {
-                                        favourites = if (station.id in favourites) favourites - station.id
-                                        else favourites + station.id
+                                        if (station.id in favourites) {
+                                            favourites = favourites - station.id
+                                            favouriteStations = favouriteStations.filterNot { it.id == station.id }
+                                        } else {
+                                            favourites = favourites + station.id
+                                            favouriteStations = favouriteStations.filterNot { it.id == station.id } + station
+                                        }
+                                        libraryPrefs.edit().putString("favourites", encodeStations(favouriteStations)).apply()
                                     }) {
                                         Icon(
                                             if (station.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
