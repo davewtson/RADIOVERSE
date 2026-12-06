@@ -59,6 +59,9 @@ class RadioPlayer(context: Context) {
     private var pendingStation: RadioStation? = null
     private var activeStation: RadioStation? = null
     private var streamIndex = 0
+    private var fallbackStations: List<RadioStation> = emptyList()
+    private var fallbackIndex = 0
+    var onStationChanged: ((RadioStation) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onStreamChanged: ((String) -> Unit)? = null
     var onTrackInfo: ((String, String) -> Unit)? = null
@@ -97,14 +100,17 @@ class RadioPlayer(context: Context) {
         }, Executor { it.run() })
     }
 
-    fun play(station: RadioStation) {
+    fun play(station: RadioStation, alternatives: List<RadioStation> = emptyList()) {
         val active = controller
         if (active == null) {
             pendingStation = station
             return
         }
         activeStation = station
+        fallbackStations = alternatives.filterNot { it.id == station.id }.distinctBy { it.id }
+        fallbackIndex = 0
         streamIndex = 0
+        onStationChanged?.invoke(station)
         startCurrentStream()
     }
 
@@ -138,8 +144,15 @@ class RadioPlayer(context: Context) {
         if (streamIndex + 1 < station.streamUrls.size) {
             streamIndex++
             startCurrentStream()
+        } else if (fallbackIndex < fallbackStations.size) {
+            val next = fallbackStations[fallbackIndex++]
+            activeStation = next
+            streamIndex = 0
+            onError?.invoke("Couldn't connect to ${station.name}. Trying ${next.name}…")
+            onStationChanged?.invoke(next)
+            startCurrentStream()
         } else {
-            onError?.invoke("Couldn't connect to this station. Its stream may be offline or incompatible.")
+            onError?.invoke("Couldn't connect to any available station. Try another station.")
         }
     }
 
