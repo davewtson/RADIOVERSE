@@ -130,6 +130,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var isPlaying by remember { mutableStateOf(false) }
     var playerExpanded by remember { mutableStateOf(false) }
     var takeMeTransitionStation by remember { mutableStateOf<RadioStation?>(null) }
+    var takeMeLoading by remember { mutableStateOf(false) }
     var announceTakeMePlaying by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
@@ -141,11 +142,20 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var resumeLastOnStartup by remember { mutableStateOf(playbackPrefs.getBoolean("resume_last_station", false)) }
 
     SideEffect {
-        player.onError = { message -> playbackError = message }
+        player.onError = { message ->
+            playbackError = message
+            if (message.isNotBlank() && announceTakeMePlaying) {
+                takeMeLoading = false
+                takeMeTransitionStation = null
+                announceTakeMePlaying = false
+            }
+        }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
         player.onPlaybackChanged = { playing ->
             isPlaying = playing
             if (playing && announceTakeMePlaying) {
+                takeMeLoading = false
+                takeMeTransitionStation = null
                 Toast.makeText(context, "NOW PLAYING • ${current?.name ?: "RADIOVERSE"}", Toast.LENGTH_SHORT).show()
                 announceTakeMePlaying = false
             }
@@ -411,41 +421,51 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = {
-                            runLoad {
-                                val picks = api.load("")
-                                if (picks.isNotEmpty()) {
-                                    val chosen = picks.random()
-                                    randomDestination = chosen.country.ifBlank { "Country unavailable" }
-                                    randomStationName = chosen.name
-                                    current = chosen
-                                    takeMeTransitionStation = chosen
-                                    announceTakeMePlaying = true
-                                    scope.launch {
-                                        delay(900)
-                                        if (takeMeTransitionStation?.id == chosen.id) takeMeTransitionStation = null
+                            if (!takeMeLoading) {
+                                takeMeLoading = true
+                                takeMeTransitionStation = null
+                                announceTakeMePlaying = true
+                                runLoad {
+                                    val picks = api.load("")
+                                    if (picks.isNotEmpty()) {
+                                        val chosen = picks.random()
+                                        randomDestination = chosen.country.ifBlank { "Country unavailable" }
+                                        randomStationName = chosen.name
+                                        current = chosen
+                                        takeMeTransitionStation = chosen
+                                        recentStations = (listOf(chosen) + recentStations.filterNot { it.id == chosen.id }).take(20)
+                                        libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
+                                        playbackError = null
+                                        currentArtist = ""
+                                        currentTrackTitle = ""
+                                        currentYear = ""
+                                        chosen.country.takeIf { it.isNotBlank() }?.let { country ->
+                                            visitedCountries = visitedCountries + country
+                                            passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
+                                        }
+                                        player.play(chosen, picks)
+                                    } else {
+                                        takeMeLoading = false
+                                        announceTakeMePlaying = false
+                                        Toast.makeText(context, "Couldn't find a station just now. Try again.", Toast.LENGTH_SHORT).show()
                                     }
-                                    recentStations = (listOf(chosen) + recentStations.filterNot { it.id == chosen.id }).take(20)
-                                    libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
-                                    playbackError = null
-                                    currentArtist = ""
-                                    currentTrackTitle = ""
-                                    currentYear = ""
-                                    chosen.country.takeIf { it.isNotBlank() }?.let { country ->
-                                        visitedCountries = visitedCountries + country
-                                        passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
-                                    }
-                                    Toast.makeText(context, "Tuning in to ${chosen.name}…", Toast.LENGTH_SHORT).show()
-                                    player.play(chosen, picks)
+                                    picks
                                 }
-                                picks
                             }
                         },
+                        enabled = !takeMeLoading,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)
+                        colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight, disabledContainerColor = CardBlue, disabledContentColor = Neon)
                     ) {
-                        Icon(Icons.Default.Shuffle, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("TAKE ME SOMEWHERE", fontWeight = FontWeight.Bold)
+                        if (takeMeLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Neon, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("FINDING YOUR NEXT STOP…", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.Shuffle, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("TAKE ME SOMEWHERE", fontWeight = FontWeight.Bold)
+                        }
                     }
                     randomDestination?.let { destination ->
                         Card(
@@ -757,7 +777,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
 
                 AnimatedVisibility(
-                    visible = takeMeTransitionStation != null,
+                    visible = takeMeLoading || takeMeTransitionStation != null,
                     enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(240)),
                     exit = fadeOut(animationSpec = tween(160))
                 ) {
@@ -771,7 +791,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 Icon(Icons.Default.Public, contentDescription = null, tint = Neon)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("YOUR NEXT STOP", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Text(if (isPlaying) "YOU\u0027RE CONNECTED" else "TUNING IN TO YOUR NEXT STOP", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                     Text(destination.country.ifBlank { "Somewhere in the world" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
                                     Text(destination.name, color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
                                 }
