@@ -484,14 +484,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text("CHOOSE YOUR DESTINATION", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         items(countries.filter { it.contains(query, ignoreCase = true) }) { country ->
                             AssistChip(onClick = { chooseCountry(country) }, label = { Text(country) })
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
                     val passportMilestones = listOf(5, 10, 25, 50, 100)
                     val nextPassportMilestone = passportMilestones.firstOrNull { it > visitedCountries.size }
                     val passportProgress = if (nextPassportMilestone == null) 1f else (visitedCountries.size.toFloat() / nextPassportMilestone).coerceIn(0f, 1f)
@@ -546,8 +545,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("YOUR DESTINATION STATIONS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 } else if (!settingsTab) {
                     OutlinedTextField(
                     value = query,
