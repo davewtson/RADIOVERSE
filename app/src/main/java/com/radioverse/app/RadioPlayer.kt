@@ -58,6 +58,24 @@ class RadioPlaybackService : MediaSessionService() {
     private var lastStreamMetadataAt = 0L
     private var activeMetadataStationId = ""
 
+    // Publish track details to the Media3 player item as well as the phone UI.
+    // The MediaSession exposes this metadata to Android Auto and Bluetooth AVRCP.
+    private fun publishTrackMetadata(artist: String, title: String, year: String) {
+        val cleanArtist = artist.trim()
+        val cleanTitle = title.trim()
+        if (cleanArtist.isBlank() && cleanTitle.isBlank()) return
+        val index = player.currentMediaItemIndex
+        val currentItem = player.currentMediaItem
+        if (index != Player.INDEX_UNSET && currentItem != null) {
+            val updatedMetadata = currentItem.mediaMetadata.buildUpon()
+                .setTitle(cleanTitle.ifBlank { currentItem.mediaMetadata.title })
+                .setArtist(cleanArtist.ifBlank { currentItem.mediaMetadata.artist })
+                .build()
+            player.replaceMediaItem(index, currentItem.buildUpon().setMediaMetadata(updatedMetadata).build())
+        }
+        trackInfoListener?.invoke(cleanArtist, cleanTitle, year)
+    }
+
     private fun publishStreamMetadata(rawTitle: String, rawArtist: String) {
         val value = rawTitle.trim()
         if (value.isBlank()) return
@@ -66,7 +84,7 @@ class RadioPlaybackService : MediaSessionService() {
         val title = if (artist.isNotBlank() && value.contains(" - ")) parsed.second else value
         val year = Regex("""\b(?:19|20)\d{2}\b""").find("$value $artist")?.value.orEmpty()
         lastStreamMetadataAt = System.currentTimeMillis()
-        trackInfoListener?.invoke(artist, title, year)
+        publishTrackMetadata(artist, title, year)
     }
 
     override fun onCreate() {
@@ -109,7 +127,7 @@ class RadioPlaybackService : MediaSessionService() {
                             if (rawTitle.isNotBlank()) {
                                 val (artist, title, year) = parseIcyTitle(rawTitle)
                                 lastStreamMetadataAt = System.currentTimeMillis()
-                                trackInfoListener?.invoke(artist, title, year)
+                                publishTrackMetadata(artist, title, year)
                             }
                         }
                         is TextInformationFrame -> {
@@ -189,7 +207,7 @@ class RadioPlaybackService : MediaSessionService() {
                                 lastDirectoryTrack = fingerprint
                                 val year = Regex("""\b(?:19|20)\d{2}\b""")
                                     .find("$artist $title")?.value.orEmpty()
-                                trackInfoListener?.invoke(artist, title, year)
+                                publishTrackMetadata(artist, title, year)
                             }
                         }
                     }
