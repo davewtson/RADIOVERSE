@@ -122,6 +122,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val libraryPrefs = remember { context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE) }
     var favouriteStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("favourites", "[]"))) }
     var recentStations by remember { mutableStateOf(decodeStations(libraryPrefs.getString("recent", "[]"))) }
+    val playbackPrefs = remember { context.getSharedPreferences("radioverse_settings", android.content.Context.MODE_PRIVATE) }
+    var resumeLastOnStartup by remember { mutableStateOf(playbackPrefs.getBoolean("resume_last_station", false)) }
 
     SideEffect {
         player.onError = { message -> playbackError = message }
@@ -237,6 +239,12 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     }
 
     LaunchedEffect(Unit) {
+        if (resumeLastOnStartup) {
+            recentStations.firstOrNull()?.let { lastStation ->
+                current = lastStation
+                player.play(lastStation, recentStations)
+            }
+        }
         refresh("")
         try {
             countries = listOf("Ireland") + api.popularCountries().filterNot { it.equals("Ireland", ignoreCase = true) }
@@ -280,11 +288,51 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.width(8.dp))
                     Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
+                if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && current == null) {
+                    recentStations.firstOrNull()?.let { lastStation ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardBlue),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = null, tint = Neon, modifier = Modifier.size(24.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("LAST STATION PLAYED", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(lastStation.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                                TextButton(onClick = {
+                                    current = lastStation
+                                    playbackError = null
+                                    player.play(lastStation, recentStations)
+                                }) { Text("RESUME", color = Neon, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
+                }
                 if (settingsTab) {
                     Text("SETTINGS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
                     Text("Playback", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("RADIOVERSE automatically tries an alternate stream when a station's main stream fails.", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Resume last station on startup", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Automatically start the station you last listened to when RADIOVERSE opens.", color = Color.LightGray, fontSize = 12.sp)
+                        }
+                        Switch(
+                            checked = resumeLastOnStartup,
+                            onCheckedChange = {
+                                resumeLastOnStartup = it
+                                playbackPrefs.edit().putBoolean("resume_last_station", it).apply()
+                            }
+                        )
+                    }
                     Spacer(Modifier.height(18.dp))
                     Text("Notifications", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("Manage RADIOVERSE notification permission in Android settings.", color = Color.LightGray, fontSize = 13.sp)
@@ -593,7 +641,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             items(visible, key = { it.id }) { station ->
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(CardBlue, RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (current?.id == station.id) Color(0xFF123B5B) else CardBlue,
+                                            RoundedCornerShape(14.dp)
+                                        )
                                         .clickable {
                                             current = station
                                             recentStations = (listOf(station) + recentStations.filterNot { it.id == station.id }).take(20)
@@ -629,6 +680,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                                 .filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
+                                    }
+                                    if (current?.id == station.id) {
+                                        Icon(Icons.Default.GraphicEq, contentDescription = "Currently playing", tint = Neon, modifier = Modifier.size(25.dp))
                                     }
                                     IconButton(onClick = {
                                         val shareText = buildString {
