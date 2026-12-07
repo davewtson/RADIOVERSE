@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,7 +48,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,41 +60,6 @@ import java.time.LocalDate
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
-
-@Composable
-private fun RadioverseAnimatedLogoMark(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "radioverse-signal")
-    val signalProgress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "radioverse-signal-progress"
-    )
-    Box(modifier = modifier) {
-        Image(
-            painter = painterResource(R.drawable.radioverse_mark),
-            contentDescription = "RADIOVERSE world radio logo",
-            modifier = Modifier.fillMaxSize()
-        )
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val x = size.width * (0.235f + 0.53f * signalProgress)
-            val y = size.height * (0.17f + 0.025f * kotlin.math.sin(signalProgress * Math.PI.toFloat() * 4f))
-            drawCircle(
-                color = Color(0xFF24B8FF).copy(alpha = 0.34f),
-                radius = size.minDimension * 0.075f,
-                center = Offset(x, y)
-            )
-            drawCircle(
-                color = Color(0xFFEAFBFF).copy(alpha = 0.92f),
-                radius = size.minDimension * 0.025f,
-                center = Offset(x, y)
-            )
-        }
-    }
-}
 
 private fun stationArtworkUrl(station: RadioStation): String {
     val supplied = station.favicon.trim()
@@ -334,14 +297,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 ModalDrawerSheet(drawerContainerColor = CardBlue) {
                     Spacer(Modifier.height(28.dp))
                     Row(modifier = Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioverseAnimatedLogoMark(modifier = Modifier.size(46.dp))
+                        Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE logo", modifier = Modifier.size(42.dp))
                         Spacer(Modifier.width(10.dp))
-                        Column(verticalArrangement = Arrangement.Center) {
-                            Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("WAVES  •  WORLD RADIO", color = Color(0xFF8ADFF5), fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.15.sp)
-                        }
+                        Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
                     NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
                     NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
@@ -360,12 +320,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = Neon)
                     }
                     Spacer(Modifier.width(4.dp))
-                    RadioverseAnimatedLogoMark(modifier = Modifier.size(42.dp))
+                    Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE logo", modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(8.dp))
-                    Column(verticalArrangement = Arrangement.Center) {
-                        Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
-                        Text("WAVES  •  WORLD RADIO", color = Color(0xFF8ADFF5), fontSize = 7.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.05.sp)
-                    }
+                    Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
                 if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && current == null) {
                     recentStations.firstOrNull()?.let { lastStation ->
