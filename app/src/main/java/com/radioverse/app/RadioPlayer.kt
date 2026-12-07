@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.net.URLEncoder
 
 @UnstableApi
 class RadioPlaybackService : MediaSessionService() {
@@ -56,6 +57,9 @@ class RadioPlaybackService : MediaSessionService() {
     private val metadataHttp = OkHttpClient()
     private var metadataJob: Job? = null
     private var onicMetadataJob: Job? = null
+    private var yearLookupJob: Job? = null
+    private var lastYearLookupTrack = ""
+    private val yearLookupCache = mutableMapOf<String, String>()
     private var lastDirectoryTrack = ""
     private var lastOnicTrack = ""
     private var lastStreamMetadataAt = 0L
@@ -77,6 +81,75 @@ class RadioPlaybackService : MediaSessionService() {
             player.replaceMediaItem(index, currentItem.buildUpon().setMediaMetadata(updatedMetadata).build())
         }
         trackInfoListener?.invoke(cleanArtist, cleanTitle, year)
+        if (year.isBlank() && cleanArtist.isNotBlank() && cleanTitle.isNotBlank()) {
+            lookupReleaseYear(cleanArtist, cleanTitle)
+        }
+    }
+
+    // MusicBrainz supplies the earliest known release date for a recording.
+    // Look up only when a track changes, cache results, and respect its 1 req/sec limit.
+    private fun lookupReleaseYear(artist: String, title: String) {
+        val key = "${artist.lowercase().trim()}|${title.lowercase().trim()}"
+        if (key == lastYearLookupTrack) return
+        lastYearLookupTrack = key
+        yearLookupJob?.cancel()
+        val cached = yearLookupCache[key]
+        if (!cached.isNullOrBlank()) {
+            if (player.currentMediaItem != null && lastYearLookupTrack == key) {
+                trackInfoListener?.invoke(artist, title, cached)
+            }
+            return
+        }
+        yearLookupJob = metadataScope.launch {
+            try {
+                delay(1_100)
+                val query = "recording:\"$title\" AND artist:\"$artist\""
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val result = withContext(Dispatchers.IO) {
+                    val request = Request.Builder()
+                        .url("https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=5")
+                        .header("User-Agent", "RADIOVERSE/1.0 (radio metadata lookup)")
+                        .header("Accept", "application/json")
+                        .build()
+                    metadataHttp.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) null
+                        else JSONObject(response.body?.string().orEmpty())
+                    }
+                }
+                if (result != null && lastYearLookupTrack == key) {
+                    val recordings = result.optJSONArray("recordings")
+                    var bestYear = ""
+                    var bestScore = -1
+                    if (recordings != null) {
+                        for (i in 0 until recordings.length()) {
+                            val recording = recordings.optJSONObject(i) ?: continue
+                            val score = recording.optString("score").toIntOrNull() ?: 0
+                            val returnedTitle = recording.optString("title").trim()
+                            val credits = recording.optJSONArray("artist-credit")
+                            val returnedArtists = buildString {
+                                if (credits != null) for (j in 0 until credits.length()) {
+                                    val credit = credits.optJSONObject(j) ?: continue
+                                    append(credit.optJSONObject("artist")?.optString("name").orEmpty())
+                                }
+                            }
+                            val normalize: (String) -> String = {
+                                it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+                            }
+                            val exactMatch = normalize(returnedTitle) == normalize(title) &&
+                                normalize(returnedArtists).contains(normalize(artist))
+                            val date = recording.optString("first-release-date")
+                            val releaseYear = date.take(4).takeIf { it.matches(Regex("\\d{4}")) }.orEmpty()
+                            if (exactMatch && score >= 90 && releaseYear.isNotBlank() && score > bestScore) {
+                                bestScore = score
+                                bestYear = releaseYear
+                            }
+                        }
+                    }
+                    yearLookupCache[key] = bestYear
+                    if (bestYear.isNotBlank()) trackInfoListener?.invoke(artist, title, bestYear)
+                }
+            } catch (_: Exception) { }
+        }
     }
 
     private fun publishStreamMetadata(rawTitle: String, rawArtist: String) {
