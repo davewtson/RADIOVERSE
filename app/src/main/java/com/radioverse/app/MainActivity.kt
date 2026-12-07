@@ -14,6 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -689,7 +694,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         )
                                     }
                                     if (current?.id == station.id) {
-                                        Icon(Icons.Default.GraphicEq, contentDescription = "Currently playing", tint = Neon, modifier = Modifier.size(25.dp))
+                                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(25.dp))
                                     }
                                     IconButton(onClick = {
                                         val shareText = buildString {
@@ -739,7 +744,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Neon, modifier = Modifier.size(24.dp))
+                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                             Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -854,3 +859,34 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     }
 }
 
+
+
+@Composable
+private fun LiveWaveform(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "radioverse-live-wave")
+    val heights = listOf(7f, 15f, 22f, 13f, 8f).mapIndexed { index, target ->
+        transition.animateFloat(
+            initialValue = 5f,
+            targetValue = target,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 380 + index * 95),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "wave-bar-$index"
+        )
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        heights.forEach { animatedHeight ->
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height((if (isPlaying) animatedHeight.value else 5f).dp)
+                    .background(Neon, RoundedCornerShape(3.dp))
+            )
+        }
+    }
+}
