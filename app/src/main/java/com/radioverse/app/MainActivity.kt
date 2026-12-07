@@ -174,7 +174,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var browseMode by remember { mutableStateOf("Popular") }
     var genreGroup by remember { mutableStateOf("Music") }
-    val christmasCategoryActive = LocalDate.now() <= LocalDate.of(2027, 1, 1)
+    val today = LocalDate.now()
+    val christmasCategoryActive = today.year >= 2027 && (today.monthValue == 12 || (today.monthValue == 1 && today.dayOfMonth == 1))
     val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
     val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
     val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
