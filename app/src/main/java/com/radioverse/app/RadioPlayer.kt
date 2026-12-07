@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.app.PendingIntent
 import android.net.Uri
+import android.text.Html
 import androidx.media3.common.Metadata
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
@@ -54,7 +55,9 @@ class RadioPlaybackService : MediaSessionService() {
     private val metadataScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val metadataHttp = OkHttpClient()
     private var metadataJob: Job? = null
+    private var onicMetadataJob: Job? = null
     private var lastDirectoryTrack = ""
+    private var lastOnicTrack = ""
     private var lastStreamMetadataAt = 0L
     private var activeMetadataStationId = ""
 
@@ -110,18 +113,25 @@ class RadioPlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 metadataJob?.cancel()
+                onicMetadataJob?.cancel()
+                onicMetadataJob = null
                 lastDirectoryTrack = ""
+                lastOnicTrack = ""
                 lastStreamMetadataAt = 0L
                 activeMetadataStationId = mediaItem?.mediaId.orEmpty()
                 if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
+                if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying && activeMetadataStationId.isNotBlank()) {
                     startDirectoryMetadataFallback(activeMetadataStationId)
+                    if (isOnicHits(player.currentMediaItem)) startOnicHitsMetadataFallback()
                 } else {
                     metadataJob?.cancel()
                     metadataJob = null
+                    onicMetadataJob?.cancel()
+                    onicMetadataJob = null
                 }
             }
 
@@ -168,6 +178,63 @@ class RadioPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(openAppIntent)
             .build()
+    }
+
+    private fun isOnicHits(item: MediaItem?): Boolean {
+        val stationName = item?.mediaMetadata?.title?.toString().orEmpty()
+        return stationName.contains("onic hits", ignoreCase = true)
+    }
+
+    // IrishRadioLive currently publishes a live ONIC Hits playlist entry even when
+    // the audio stream itself supplies no ICY song metadata. Poll only while ONIC
+    // Hits is actively playing; never apply this feed to another ONIC channel.
+    private fun startOnicHitsMetadataFallback() {
+        onicMetadataJob?.cancel()
+        onicMetadataJob = metadataScope.launch {
+            val liveTrackPattern = Regex(
+                """LIVE\\s*[-–]\\s*\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}\\s*[-–]\\s*(.+?)(?:\\n|$)""",
+                RegexOption.IGNORE_CASE
+            )
+            while (isActive && player.isPlaying && isOnicHits(player.currentMediaItem)) {
+                try {
+                    val body = withContext(Dispatchers.IO) {
+                        val request = Request.Builder()
+                            .url("https://irishradiolive.com/onic/playlist")
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .header("Accept", "text/html")
+                            .header("Cache-Control", "no-cache")
+                            .build()
+                        metadataHttp.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) response.body?.string() else null
+                        }
+                    }
+                    if (!body.isNullOrBlank() && isOnicHits(player.currentMediaItem)) {
+                        val visibleText = Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString()
+                            .replace('\\r', '\\n')
+                        val match = liveTrackPattern.find(visibleText)
+                        val track = match?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                        val separator = track.indexOf(" - ")
+                        if (separator > 0 && separator < track.length - 3) {
+                            val artist = track.substring(0, separator).trim()
+                            val title = track.substring(separator + 3).trim()
+                            if (artist.isNotBlank() && title.isNotBlank()) {
+                                val fingerprint = "$artist|$title"
+                                if (fingerprint != lastOnicTrack) {
+                                    lastOnicTrack = fingerprint
+                                    val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                        .find("$artist $title")?.value.orEmpty()
+                                    publishTrackMetadata(artist, title, year)
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Keep the normal stream and Tuneping sources available if the
+                    // third-party playlist is temporarily unavailable.
+                }
+                delay(45_000)
+            }
+        }
     }
 
     private fun startDirectoryMetadataFallback(stationId: String) {
@@ -227,6 +294,7 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         metadataJob?.cancel()
+        onicMetadataJob?.cancel()
         metadataScope.cancel()
         mediaSession.release()
         player.release()
