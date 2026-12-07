@@ -192,6 +192,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 stations = block()
             } catch (e: Exception) {
                 error = e.message ?: "Unable to load stations"
+                takeMeLoading = false
+                takeMeTransitionStation = null
+                announceTakeMePlaying = false
             }
             loading = false
         }
@@ -777,7 +780,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
 
                 AnimatedVisibility(
-                    visible = takeMeLoading || takeMeTransitionStation != null,
+                    visible = takeMeTransitionStation != null,
                     enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(240)),
                     exit = fadeOut(animationSpec = tween(160))
                 ) {
