@@ -241,6 +241,7 @@ class RadioPlayer(context: Context) {
     var onError: ((String) -> Unit)? = null
     var onStreamChanged: ((String) -> Unit)? = null
     var onTrackInfo: ((String, String, String) -> Unit)? = null
+    var onPlaybackChanged: ((Boolean) -> Unit)? = null
 
     init {
         val appContext = context.applicationContext
@@ -258,7 +259,11 @@ class RadioPlayer(context: Context) {
                         tryNextStream()
                     }
 
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        onPlaybackChanged?.invoke(isPlaying)
+                    }
                 })
+                onPlaybackChanged?.invoke(controller?.isPlaying == true)
                 pendingStation?.let { play(it) }
                 pendingStation = null
             } catch (_: Exception) {
