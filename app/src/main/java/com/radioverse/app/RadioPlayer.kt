@@ -120,13 +120,13 @@ class RadioPlaybackService : MediaSessionService() {
                 lastStreamMetadataAt = 0L
                 activeMetadataStationId = mediaItem?.mediaId.orEmpty()
                 if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
-                if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()
+                if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()\n                if (player.isPlaying && rteNowPlayingUrl(mediaItem) != null) startRteMetadataFallback()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying && activeMetadataStationId.isNotBlank()) {
                     startDirectoryMetadataFallback(activeMetadataStationId)
-                    if (isOnicHits(player.currentMediaItem)) startOnicHitsMetadataFallback()
+                    if (isOnicHits(player.currentMediaItem)) startOnicHitsMetadataFallback()\n                    if (rteNowPlayingUrl(player.currentMediaItem) != null) startRteMetadataFallback()
                 } else {
                     metadataJob?.cancel()
                     metadataJob = null
@@ -180,9 +180,68 @@ class RadioPlaybackService : MediaSessionService() {
             .build()
     }
 
+    private fun rteNowPlayingUrl(item: MediaItem?): String? {
+        val name = item?.mediaMetadata?.title?.toString().orEmpty()
+            .lowercase().replace("é", "e").replace("í", "i")
+        val feed = when {
+            name.contains("raidio na gaeltachta") || name.contains("r na g") ->
+                "rteraidionagaeltachta"
+            name.contains("2fm") -> "rte2fm"
+            name.contains("lyric") -> "rtelyricfm"
+            name.contains("gold") -> "rtegold"
+            name.contains("radio 1") || name == "rte 1" || name.contains("rte radio 1") ->
+                "rteradio1"
+            else -> return null
+        }
+        return "https://aimonair.b-cdn.net/rte/$feed/onair.json"
+    }
+
     private fun isOnicHits(item: MediaItem?): Boolean {
         val stationName = item?.mediaMetadata?.title?.toString().orEmpty()
         return stationName.contains("onic hits", ignoreCase = true)
+    }
+
+    private fun startRteMetadataFallback() {
+        onicMetadataJob?.cancel()
+        onicMetadataJob = metadataScope.launch {
+            while (isActive && player.isPlaying && rteNowPlayingUrl(player.currentMediaItem) != null) {
+                try {
+                    val url = rteNowPlayingUrl(player.currentMediaItem) ?: break
+                    val row = withContext(Dispatchers.IO) {
+                        val request = Request.Builder().url(url)
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .header("Accept", "application/json")
+                            .header("Cache-Control", "no-cache")
+                            .build()
+                        metadataHttp.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) null
+                            else JSONObject(response.body?.string().orEmpty())
+                        }
+                    }
+                    if (row != null && rteNowPlayingUrl(player.currentMediaItem) == url) {
+                        val status = row.optString("status")
+                        val artist = row.optString("artist").trim()
+                        val title = row.optString("title").trim()
+                        val timestamp = row.optString("time")
+                        val fresh = try {
+                            val instant = java.time.Instant.parse(timestamp)
+                            java.time.Duration.between(instant, java.time.Instant.now()).seconds in 0..900
+                        } catch (_: Exception) { false }
+                        if ((status.isBlank() || status.equals("playing", true)) &&
+                            artist.isNotBlank() && title.isNotBlank() && fresh) {
+                            val fingerprint = "$artist|$title"
+                            if (fingerprint != lastOnicTrack) {
+                                lastOnicTrack = fingerprint
+                                val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                    .find("$artist $title")?.value.orEmpty()
+                                publishTrackMetadata(artist, title, year)
+                            }
+                        }
+                    }
+                } catch (_: Exception) { }
+                delay(45_000)
+            }
+        }
     }
 
     // IrishRadioLive currently publishes a live ONIC Hits playlist entry even when
