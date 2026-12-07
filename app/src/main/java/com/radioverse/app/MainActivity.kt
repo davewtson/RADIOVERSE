@@ -835,7 +835,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     }
                                     Spacer(Modifier.weight(1f))
                                     IconButton(onClick = { player.toggle() }, modifier = Modifier.size(76.dp)) {
-                                        Icon(Icons.Default.PauseCircleFilled, contentDescription = "Play or pause", tint = Neon, modifier = Modifier.size(68.dp))
+                                        Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, contentDescription = if (isPlaying) "Pause" else "Play", tint = Neon, modifier = Modifier.size(68.dp))
                                     }
                                     Spacer(Modifier.height(32.dp))
                                 }
