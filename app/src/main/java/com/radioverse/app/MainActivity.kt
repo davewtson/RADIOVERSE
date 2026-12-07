@@ -14,6 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -28,6 +33,7 @@ import coil.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
 import android.content.Intent
+import android.widget.Toast
 import android.location.Geocoder
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 private val Midnight = Color(0xFF071426)
@@ -122,6 +129,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var currentYear by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
     var playerExpanded by remember { mutableStateOf(false) }
+    var takeMeTransitionStation by remember { mutableStateOf<RadioStation?>(null) }
+    var announceTakeMePlaying by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -134,7 +143,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     SideEffect {
         player.onError = { message -> playbackError = message }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
-        player.onPlaybackChanged = { playing -> isPlaying = playing }
+        player.onPlaybackChanged = { playing ->
+            isPlaying = playing
+            if (playing && announceTakeMePlaying) {
+                Toast.makeText(context, "NOW PLAYING • ${current?.name ?: "RADIOVERSE"}", Toast.LENGTH_SHORT).show()
+                announceTakeMePlaying = false
+            }
+        }
         player.onStationChanged = { station -> current = station; currentArtist = ""; currentTrackTitle = ""; currentYear = "" }
     }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
@@ -403,6 +418,12 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     randomDestination = chosen.country.ifBlank { "Country unavailable" }
                                     randomStationName = chosen.name
                                     current = chosen
+                                    takeMeTransitionStation = chosen
+                                    announceTakeMePlaying = true
+                                    scope.launch {
+                                        delay(900)
+                                        if (takeMeTransitionStation?.id == chosen.id) takeMeTransitionStation = null
+                                    }
                                     recentStations = (listOf(chosen) + recentStations.filterNot { it.id == chosen.id }).take(20)
                                     libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
                                     playbackError = null
@@ -413,6 +434,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         visitedCountries = visitedCountries + country
                                         passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
                                     }
+                                    Toast.makeText(context, "Tuning in to ${chosen.name}…", Toast.LENGTH_SHORT).show()
                                     player.play(chosen, picks)
                                 }
                                 picks
@@ -734,6 +756,35 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
 
+                AnimatedVisibility(
+                    visible = takeMeTransitionStation != null,
+                    enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(240)),
+                    exit = fadeOut(animationSpec = tween(160))
+                ) {
+                    takeMeTransitionStation?.let { destination ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF123B5B)),
+                            shape = RoundedCornerShape(13.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Public, contentDescription = null, tint = Neon)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("YOUR NEXT STOP", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Text(destination.country.ifBlank { "Somewhere in the world" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                                    Text(destination.name, color = Color.LightGray, fontSize = 11.sp, maxLines = 1)
+                                }
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Neon, strokeWidth = 2.dp)
+                            }
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = current != null,
+                    enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(320)) + fadeIn(animationSpec = tween(260)),
+                    exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(180)) + fadeOut(animationSpec = tween(150))
+                ) {
                 current?.let { station ->
                     Row(
                         Modifier
@@ -763,6 +814,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                     }
                     Spacer(Modifier.height(5.dp))
+                }
                 }
                 if (playerExpanded) {
                     current?.let { station ->
