@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -48,6 +49,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +62,41 @@ import java.time.LocalDate
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
+
+@Composable
+private fun RadioverseAnimatedLogoMark(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "radioverse-signal")
+    val signalProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radioverse-signal-progress"
+    )
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(R.drawable.radioverse_mark),
+            contentDescription = "RADIOVERSE world radio logo",
+            modifier = Modifier.fillMaxSize()
+        )
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val x = size.width * (0.235f + 0.53f * signalProgress)
+            val y = size.height * (0.17f + 0.025f * kotlin.math.sin(signalProgress * Math.PI.toFloat() * 4f))
+            drawCircle(
+                color = Color(0xFF24B8FF).copy(alpha = 0.34f),
+                radius = size.minDimension * 0.075f,
+                center = Offset(x, y)
+            )
+            drawCircle(
+                color = Color(0xFFEAFBFF).copy(alpha = 0.92f),
+                radius = size.minDimension * 0.025f,
+                center = Offset(x, y)
+            )
+        }
+    }
+}
 
 private fun stationArtworkUrl(station: RadioStation): String {
     val supplied = station.favicon.trim()
@@ -297,7 +334,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 ModalDrawerSheet(drawerContainerColor = CardBlue) {
                     Spacer(Modifier.height(28.dp))
                     Row(modifier = Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE world radio logo", modifier = Modifier.size(46.dp))
+                        RadioverseAnimatedLogoMark(modifier = Modifier.size(46.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(verticalArrangement = Arrangement.Center) {
                             Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
@@ -323,7 +360,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Icon(Icons.Default.Menu, contentDescription = "Open navigation menu", tint = Neon)
                     }
                     Spacer(Modifier.width(4.dp))
-                    Image(painter = painterResource(R.drawable.radioverse_mark), contentDescription = "RADIOVERSE world radio logo", modifier = Modifier.size(42.dp))
+                    RadioverseAnimatedLogoMark(modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(verticalArrangement = Arrangement.Center) {
                         Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
