@@ -232,7 +232,7 @@ class RadioPlaybackService : MediaSessionService() {
                             val fingerprint = "$artist|$title"
                             if (fingerprint != lastOnicTrack) {
                                 lastOnicTrack = fingerprint
-                                val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                val year = Regex("""\b(?:19|20)\d{2}\b""")
                                     .find("$artist $title")?.value.orEmpty()
                                 publishTrackMetadata(artist, title, year)
                             }
