@@ -193,7 +193,8 @@ class RadioPlaybackService : MediaSessionService() {
                 lastStreamMetadataAt = 0L
                 activeMetadataStationId = mediaItem?.mediaId.orEmpty()
                 if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
-                if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()\n                if (player.isPlaying && rteNowPlayingUrl(mediaItem) != null) startRteMetadataFallback()
+                if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()
+                if (player.isPlaying && rteNowPlayingUrl(mediaItem) != null) startRteMetadataFallback()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
