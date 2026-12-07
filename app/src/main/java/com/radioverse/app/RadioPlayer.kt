@@ -81,9 +81,17 @@ class RadioPlaybackService : MediaSessionService() {
         if (value.isBlank()) return
         val parsed = parseIcyTitle(value)
         val artist = rawArtist.trim().ifBlank { parsed.first }
-        val title = if (artist.isNotBlank() && value.contains(" - ")) parsed.second else value
+        val title = if (value.contains(" - ")) parsed.second else value
+        val stationName = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+        if (title.isBlank() || value.equals(stationName, ignoreCase = true)) return
+
+        // Many stations send a fixed station name or slogan in their ICY block.
+        // Display a useful title if present, but only treat artist + title as live
+        // song metadata. Otherwise Tuneping must remain eligible as a fallback.
+        if (artist.isNotBlank() && !title.equals(stationName, ignoreCase = true)) {
+            lastStreamMetadataAt = System.currentTimeMillis()
+        }
         val year = Regex("""\b(?:19|20)\d{2}\b""").find("$value $artist")?.value.orEmpty()
-        lastStreamMetadataAt = System.currentTimeMillis()
         publishTrackMetadata(artist, title, year)
     }
 
@@ -124,11 +132,7 @@ class RadioPlaybackService : MediaSessionService() {
                     when (val entry = metadata[index]) {
                         is IcyInfo -> {
                             val rawTitle = entry.title.orEmpty()
-                            if (rawTitle.isNotBlank()) {
-                                val (artist, title, year) = parseIcyTitle(rawTitle)
-                                lastStreamMetadataAt = System.currentTimeMillis()
-                                publishTrackMetadata(artist, title, year)
-                            }
+                            if (rawTitle.isNotBlank()) publishStreamMetadata(rawTitle, "")
                         }
                         is TextInformationFrame -> {
                             when (entry.id) {
