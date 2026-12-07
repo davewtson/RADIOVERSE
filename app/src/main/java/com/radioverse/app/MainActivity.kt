@@ -545,16 +545,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Popular", "Genre", "Country").forEach { mode ->
+                    listOf("Popular", "Genre", "Country", "Local Stations").forEach { mode ->
                         FilterChip(
-                            selected = browseMode == mode,
+                            selected = if (mode == "Local Stations") localRadioTab else browseMode == mode,
                             onClick = {
-                                favouriteTab = false
-                                browseMode = mode
-                                query = ""
-                                selectedGenre = null
-                                selectedCountry = null
-                                if (mode == "Popular") refresh("")
+                                if (mode == "Local Stations") {
+                                    startLocalRadio()
+                                } else {
+                                    favouriteTab = false
+                                    localRadioTab = false
+                                    browseMode = mode
+                                    query = ""
+                                    selectedGenre = null
+                                    selectedCountry = null
+                                    if (mode == "Popular") refresh("")
+                                }
                             },
                             label = { Text(mode) },
                             colors = FilterChipDefaults.filterChipColors(
