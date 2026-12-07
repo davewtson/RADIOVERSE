@@ -66,7 +66,7 @@ class RadioPlaybackService : MediaSessionService() {
         if (cleanArtist.isBlank() && cleanTitle.isBlank()) return
         val index = player.currentMediaItemIndex
         val currentItem = player.currentMediaItem
-        if (index != Player.INDEX_UNSET && currentItem != null) {
+        if (index >= 0 && currentItem != null) {
             val updatedMetadata = currentItem.mediaMetadata.buildUpon()
                 .setTitle(cleanTitle.ifBlank { currentItem.mediaMetadata.title })
                 .setArtist(cleanArtist.ifBlank { currentItem.mediaMetadata.artist })
