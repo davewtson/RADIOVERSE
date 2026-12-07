@@ -192,7 +192,7 @@ class RadioPlaybackService : MediaSessionService() {
         onicMetadataJob?.cancel()
         onicMetadataJob = metadataScope.launch {
             val liveTrackPattern = Regex(
-                """LIVE\\s*[-–]\\s*\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}\\s*[-–]\\s*(.+?)(?:\\n|$)""",
+                """LIVE\s*[-–]\s*\d{2}\.\d{2}\s+\d{2}:\d{2}\s*[-–]\s*(.+?)(?:\n|$)""",
                 RegexOption.IGNORE_CASE
             )
             while (isActive && player.isPlaying && isOnicHits(player.currentMediaItem)) {
@@ -210,7 +210,7 @@ class RadioPlaybackService : MediaSessionService() {
                     }
                     if (!body.isNullOrBlank() && isOnicHits(player.currentMediaItem)) {
                         val visibleText = Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString()
-                            .replace('\\r', '\\n')
+                            .replace('\r', '\n')
                         val match = liveTrackPattern.find(visibleText)
                         val track = match?.groupValues?.getOrNull(1)?.trim().orEmpty()
                         val separator = track.indexOf(" - ")
@@ -221,7 +221,7 @@ class RadioPlaybackService : MediaSessionService() {
                                 val fingerprint = "$artist|$title"
                                 if (fingerprint != lastOnicTrack) {
                                     lastOnicTrack = fingerprint
-                                    val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                    val year = Regex("""\b(?:19|20)\d{2}\b""")
                                         .find("$artist $title")?.value.orEmpty()
                                     publishTrackMetadata(artist, title, year)
                                 }
