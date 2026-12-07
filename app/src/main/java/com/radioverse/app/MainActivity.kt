@@ -115,6 +115,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var currentArtist by remember { mutableStateOf("") }
     var currentTrackTitle by remember { mutableStateOf("") }
     var currentYear by remember { mutableStateOf("") }
+    var isPlaying by remember { mutableStateOf(false) }
     var playerExpanded by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
@@ -128,6 +129,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     SideEffect {
         player.onError = { message -> playbackError = message }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
+        player.onPlaybackChanged = { playing -> isPlaying = playing }
         player.onStationChanged = { station -> current = station; currentArtist = ""; currentTrackTitle = ""; currentYear = "" }
     }
     var favourites by remember { mutableStateOf(favouriteStations.map { it.id }.toSet()) }
@@ -747,7 +749,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             )
                         }
                         IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Default.PauseCircleFilled, "Pause", tint = Neon, modifier = Modifier.size(30.dp))
+                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "Pause" else "Play", tint = Neon, modifier = Modifier.size(30.dp))
                         }
                     }
                     Spacer(Modifier.height(5.dp))
