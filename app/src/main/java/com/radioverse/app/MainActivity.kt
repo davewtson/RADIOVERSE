@@ -893,24 +893,47 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         color = Color.LightGray, fontSize = 12.sp, letterSpacing = 1.sp
                                     )
                                     Spacer(Modifier.height(18.dp))
-                                    OutlinedButton(onClick = {
-                                        val shareText = buildString {
-                                            append("I'm listening to ")
-                                            append(station.name)
-                                            if (station.country.isNotBlank()) append(" from " + station.country)
-                                            append(" on RADIOVERSE — THE WORLD IS ON AIR.\n\nListen here: ")
-                                            append(station.streamUrl)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedButton(onClick = {
+                                            if (station.id in favourites) {
+                                                favourites = favourites - station.id
+                                                favouriteStations = favouriteStations.filterNot { it.id == station.id }
+                                            } else {
+                                                favourites = favourites + station.id
+                                                favouriteStations = favouriteStations.filterNot { it.id == station.id } + station
+                                            }
+                                            libraryPrefs.edit().putString("favourites", encodeStations(favouriteStations)).apply()
+                                        }) {
+                                            Icon(
+                                                if (station.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                contentDescription = null,
+                                                tint = Neon
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (station.id in favourites) "SAVED" else "FAVOURITE")
                                         }
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "Listen to " + station.name)
-                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        OutlinedButton(onClick = {
+                                            val shareText = buildString {
+                                                append("I'm listening to ")
+                                                append(station.name)
+                                                if (station.country.isNotBlank()) append(" from " + station.country)
+                                                append(" on RADIOVERSE — THE WORLD IS ON AIR.\\n\\nListen here: ")
+                                                append(station.streamUrl)
+                                            }
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "Listen to " + station.name)
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share what you're listening to"))
+                                        }) {
+                                            Icon(Icons.Default.Share, null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("SHARE")
                                         }
-                                        context.startActivity(Intent.createChooser(shareIntent, "Share what you're listening to"))
-                                    }) {
-                                        Icon(Icons.Default.Share, null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("SHARE THIS STATION")
                                     }
                                     playbackError?.takeIf { it.isNotBlank() }?.let {
                                         Spacer(Modifier.height(12.dp))
