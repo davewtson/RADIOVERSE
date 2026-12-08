@@ -1179,7 +1179,7 @@ private fun PodcastBrowser(
     val activePlayingEpisode = playingEpisode?.takeIf {
         currentMediaItemId?.startsWith("episode:") == true && it.id == currentMediaItemId
     }
-    BackHandler(enabled = selectedShow == null && activePlayingEpisode != null && !showFavourites) {
+    BackHandler(enabled = selectedShow == null && currentMediaItemId?.startsWith("episode:") == true && !showFavourites) {
         val savedShowJson = prefs.getString("last_playing_show", null)
         if (!savedShowJson.isNullOrBlank()) {
             runCatching {
