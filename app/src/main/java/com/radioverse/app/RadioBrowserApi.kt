@@ -15,7 +15,7 @@ class RadioBrowserApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
         .build()
 
     // Discover mirrors as recommended by Radio Browser; known hosts are fallback only.
@@ -37,9 +37,11 @@ class RadioBrowserApi {
         return (discovered + fallbackServers).distinct().shuffled()
     }
 
+    // Resolve the mirror pool once per API client, not for every directory request.
+    private val servers: List<String> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { discoverServers() }
+
     private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
         var lastFailure: Exception? = null
-        val servers = discoverServers()
         for ((index, server) in servers.withIndex()) {
             try {
                 val request = Request.Builder()
