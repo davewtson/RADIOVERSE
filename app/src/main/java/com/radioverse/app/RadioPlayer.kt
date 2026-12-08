@@ -626,6 +626,18 @@ class RadioPlayer(context: Context) {
         }
     }
 
+    fun playPodcast(episode: PodcastEpisode) {
+        val active = controller ?: return
+        try {
+            active.stop()
+            val metadata = MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.showTitle)
+                .setAlbumTitle("Podcast • " + episode.country)
+                .setArtworkUri(episode.artworkUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let(Uri::parse)).build()
+            val item = MediaItem.Builder().setMediaId(episode.id).setUri(episode.audioUrl).setMediaMetadata(metadata).build()
+            active.setMediaItem(item); active.prepare(); active.playWhenReady = true
+        } catch (_: Exception) { onError?.invoke("This podcast episode could not be played. Try another episode.") }
+    }
+
     fun toggle() {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
