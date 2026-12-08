@@ -6,6 +6,7 @@ import android.content.Intent
 import android.app.PendingIntent
 import android.net.Uri
 import android.text.Html
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.Metadata
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
@@ -262,7 +263,10 @@ class RadioPlaybackService : MediaLibraryService() {
             .setReadTimeoutMs(20000)
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            // Let Android manage audio focus so another music app (including
+            // MyRadio) pauses Radioverse instead of both apps playing together.
             .build()
+            .also { it.setAudioAttributes(AudioAttributes.DEFAULT, true) }
         // ICY metadata belongs to the actual ExoPlayer in this service. A MediaController
         // does not reliably forward timed stream metadata to the app UI.
         player.addListener(object : Player.Listener {
