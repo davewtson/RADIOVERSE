@@ -136,6 +136,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var activePodcastShow by remember { mutableStateOf("") }
     var activePodcastArtwork by remember { mutableStateOf("") }
     var activePodcast by remember { mutableStateOf(false) }
+    var activeMediaItemId by remember { mutableStateOf<String?>(null) }
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -156,6 +157,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
         player.onMediaItemChanged = { item ->
+            activeMediaItemId = item?.mediaId
             val podcast = item?.mediaId?.startsWith("episode:") == true ||
                 item?.mediaMetadata?.albumTitle?.toString().orEmpty().startsWith("Podcast", ignoreCase = true)
             activePodcast = podcast
@@ -376,7 +378,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     PodcastBrowser(
                         player = player,
                         isPlaying = isPlaying,
-                        currentMediaItemId = player.currentMediaItem?.mediaId,
+                        currentMediaItemId = activeMediaItemId,
                         context = context
                     )
                 } else {
@@ -1106,7 +1108,7 @@ private fun PodcastBrowser(
         if (currentMediaItemId?.startsWith("episode:") != true) playingEpisode = null
     }
     val activePlayingEpisode = playingEpisode?.takeIf {
-        it.id == currentMediaItemId && currentMediaItemId.startsWith("episode:")
+        currentMediaItemId?.startsWith("episode:") == true && it.id == currentMediaItemId
     }
     LaunchedEffect(activePlayingEpisode?.id) {
         while (activePlayingEpisode != null) {
