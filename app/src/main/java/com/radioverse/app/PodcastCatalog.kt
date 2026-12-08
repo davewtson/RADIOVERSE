@@ -101,10 +101,67 @@ class PodcastCatalog(
             }
         }
 
+    suspend fun findWorldTop100(): List<PodcastShow> = withContext(Dispatchers.IO) {
+        // Radioverse composite: rank points across six English-speaking storefronts.
+        data class Ranked(val show: PodcastShow, var score: Int)
+        val ranked = LinkedHashMap<String, Ranked>()
+        for (market in countries) {
+            val url = "https://rss.marketingtools.apple.com/api/v2/" + market.code + "/podcasts/top/100/podcasts.json"
+            val results = getJson(url).optJSONObject("feed")?.optJSONArray("results") ?: continue
+            for (index in 0 until results.length()) {
+                val row = results.optJSONObject(index) ?: continue
+                val id = row.optString("id").substringAfterLast("/").trim()
+                val title = row.optString("name").trim()
+                if (id.isBlank() || title.isBlank()) continue
+                val points = 101 - (index + 1)
+                val existing = ranked[id]
+                if (existing != null) existing.score += points else {
+                    ranked[id] = Ranked(PodcastShow(
+                        id, title, row.optString("artistName"), row.optString("artworkUrl100"),
+                        "itunes:" + id, "World"
+                    ), points)
+                }
+            }
+        }
+        ranked.values.sortedByDescending { it.score }.take(100).map { it.show }
+    }
+
+    suspend fun findBroadcasterShows(broadcaster: String): List<PodcastShow> = withContext(Dispatchers.IO) {
+        val isBbc = broadcaster.equals("BBC", ignoreCase = true)
+        val market = if (isBbc) "gb" else "ie"
+        val term = URLEncoder.encode(if (isBbc) "BBC podcasts" else "RTÉ podcasts", "UTF-8")
+        val url = "https://itunes.apple.com/search?term=" + term + "&media=podcast&entity=podcast&country=" + market + "&limit=100"
+        val results = getJson(url).optJSONArray("results") ?: return@withContext emptyList()
+        val seen = HashSet<String>()
+        buildList {
+            for (index in 0 until results.length()) {
+                val row = results.optJSONObject(index) ?: continue
+                val title = row.optString("collectionName").trim()
+                val publisher = row.optString("artistName").trim()
+                val match = if (isBbc) publisher.contains("BBC", true) ||
+                    title.startsWith("BBC ", true) || title.contains("BBC Radio", true)
+                else publisher.contains("RTÉ", true) || publisher.contains("RTE", true) ||
+                    title.contains("RTÉ", true) || title.contains("RTE", true)
+                val id = row.optLong("collectionId").toString()
+                if (!match || title.isBlank() || id == "0" || !seen.add(id)) continue
+                add(PodcastShow(id, title, publisher,
+                    row.optString("artworkUrl600").ifBlank { row.optString("artworkUrl100") },
+                    "itunes:" + id, if (isBbc) "United Kingdom" else "Ireland"))
+            }
+        }
+    }
+
     suspend fun loadEpisodes(show: PodcastShow, limit: Int = 30): List<PodcastEpisode> =
         withContext(Dispatchers.IO) {
-            val xml = getText(show.feedUrl)
-            parseFeed(show, xml, limit.coerceIn(1, 100))
+            val feedUrl = if (show.feedUrl.startsWith("itunes:")) {
+                val id = show.feedUrl.removePrefix("itunes:")
+                val lookup = getJson("https://itunes.apple.com/lookup?id=" + id + "&entity=podcast")
+                val row = lookup.optJSONArray("results")?.optJSONObject(0)
+                    ?: throw IllegalStateException("The publisher feed could not be found")
+                row.optString("feedUrl").takeIf { it.startsWith("https://") }
+                    ?: throw IllegalStateException("This show does not provide a public RSS feed")
+            } else show.feedUrl
+            parseFeed(show.copy(feedUrl = feedUrl), getText(feedUrl), limit.coerceIn(1, 100))
         }
 
     private fun getJson(url: String): JSONObject {
