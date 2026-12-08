@@ -162,7 +162,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 activePodcastTitle = item?.mediaMetadata?.title?.toString().orEmpty()
                 activePodcastShow = item?.mediaMetadata?.artist?.toString().orEmpty()
                 activePodcastArtwork = item?.mediaMetadata?.artworkUri?.toString().orEmpty()
-                podcastsTab = true
                 current = null
             } else if (item != null) {
                 activePodcastTitle = ""; activePodcastShow = ""; activePodcastArtwork = ""
