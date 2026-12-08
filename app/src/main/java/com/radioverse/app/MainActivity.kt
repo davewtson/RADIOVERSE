@@ -205,7 +205,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
     val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
     val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
-    var countries by remember { mutableStateOf<List<String>>(emptyList()) }
+    val countries = listOf("Ireland", "USA", "United Kingdom", "Canada", "France", "Germany", "Spain", "Australia", "New Zealand")
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     val genreCache = remember { mutableMapOf<String, List<RadioStation>>() }
     var stationLoadJob by remember { mutableStateOf<Job?>(null) }
@@ -333,7 +333,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         browseMode = "Country"
         selectedCountry = country
         selectedGenre = null
-        runLoad { if (country.equals("Ireland", ignoreCase = true)) api.loadByCountryCode("ie") else api.loadByCountry(country) }
+        runLoad {
+            when (country) {
+                "Ireland" -> api.loadByCountryCode("ie")
+                "USA" -> api.loadByCountry("United States")
+                else -> api.loadByCountry(country)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -345,11 +351,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             }
         }
         refresh("")
-        try {
-            countries = listOf("Ireland") + api.popularCountries().filterNot { it.equals("Ireland", ignoreCase = true) }
-        } catch (_: Exception) {
-            // The main station list remains usable if category lists are unavailable.
-        }
+
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
