@@ -221,11 +221,16 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             try {
                 var loaded: List<RadioStation>? = null
                 var failure: Exception? = null
-                repeat(2) { attempt ->
+                // Keep the cached station list visible while the live directory
+                // warms up. A cold-start directory hiccup should retry quietly,
+                // not interrupt the screen with a failure toast.
+                repeat(4) { attempt ->
                     if (loaded == null) {
-                        try { loaded = block() } catch (e: Exception) {
+                        try {
+                            loaded = block()
+                        } catch (e: Exception) {
                             failure = e
-                            if (attempt == 0) delay(900)
+                            if (attempt < 3) delay(1_000L * (attempt + 1))
                         }
                     }
                 }
@@ -237,8 +242,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 } else if (stations.isEmpty()) {
                     error = failure?.message ?: "Unable to load stations"
                 } else {
+                    // Keep showing the last saved results; the next refresh can retry.
                     error = null
-                    Toast.makeText(context, "Directory unavailable — showing saved stations", Toast.LENGTH_SHORT).show()
                 }
                 if (failure != null && loaded == null) {
                     takeMeLoading = false
