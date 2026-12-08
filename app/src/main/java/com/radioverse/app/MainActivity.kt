@@ -1163,33 +1163,31 @@ private fun PodcastBrowser(
     var favouriteEpisodeRecords by remember { mutableStateOf(prefs.getStringSet("favourite_episodes", emptySet())?.toSet() ?: emptySet()) }
     val favouriteEpisodes = remember(favouriteEpisodeRecords) { favouriteEpisodeRecords.mapNotNull { raw -> runCatching { val o = JSONObject(raw); PodcastEpisode(o.getString("id"), o.getString("showId"), o.getString("showTitle"), o.getString("title"), o.optString("description"), o.getString("audioUrl"), o.optString("artworkUrl"), o.optString("published"), o.optString("duration"), o.optString("country")) }.getOrNull() } }
     LaunchedEffect(Unit) {
-        val savedShowJson = prefs.getString("last_playing_show", null)
-        val savedEpisodeJson = prefs.getString("last_playing_episode", null)
+        // Always open the Podcasts discovery page when entering from the side menu.
+        // Restore only the playing episode for the compact player; never auto-open its show.
         try {
-            if (!savedShowJson.isNullOrBlank() && !savedEpisodeJson.isNullOrBlank()) {
-                val s = JSONObject(savedShowJson)
+            val savedEpisodeJson = prefs.getString("last_playing_episode", null)
+            if (!savedEpisodeJson.isNullOrBlank()) {
                 val e = JSONObject(savedEpisodeJson)
-                val restoredShow = PodcastShow(s.getString("id"), s.getString("title"), s.getString("publisher"), s.getString("artworkUrl"), s.getString("feedUrl"), s.getString("country"))
-                val restoredEpisode = PodcastEpisode(e.getString("id"), e.getString("showId"), e.getString("showTitle"), e.getString("title"), e.optString("description"), e.getString("audioUrl"), e.optString("artworkUrl"), e.optString("published"), e.optString("duration"), e.optString("country"))
-                selectedShow = restoredShow
-                playingEpisode = restoredEpisode
-                loading = true
-                episodes = catalog.loadEpisodes(restoredShow)
-                loading = false
-            } else {
-                featured = "categories"
-                selectedShow = null
-                episodes = emptyList()
-                showFavourites = false
-                loading = true
-                error = ""
-                shows = catalog.findShows(country, category)
-                loading = false
+                playingEpisode = PodcastEpisode(
+                    e.getString("id"), e.getString("showId"), e.getString("showTitle"),
+                    e.getString("title"), e.optString("description"), e.getString("audioUrl"),
+                    e.optString("artworkUrl"), e.optString("published"),
+                    e.optString("duration"), e.optString("country")
+                )
             }
+            featured = "categories"
+            selectedShow = null
+            episodes = emptyList()
+            showFavourites = false
+            loading = true
+            error = ""
+            shows = catalog.findShows(country, category)
         } catch (e: Exception) {
-            loading = false
             error = e.message ?: "Podcasts could not be loaded"
             shows = emptyList()
+        } finally {
+            loading = false
         }
     }
     LaunchedEffect(currentMediaItemId) {
