@@ -652,20 +652,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             IconButton(onClick = { refresh(query) }) {
                                 Icon(Icons.Default.ArrowForward, "Search stations")
                             }
-                            IconButton(onClick = {
-                                favouriteTab = false
-                                worldTourTab = false
-                                recentTab = false
-                                localRadioTab = false
-                                settingsTab = false
-                                artistRadioSearch = true
-                                browseMode = "Search"
-                                selectedGenre = null
-                                selectedCountry = null
-                                runLoad { api.loadArtistStations(query) }
-                            }) {
-                                Icon(Icons.Default.MusicNote, "Find artist radio")
-                            }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1309,28 +1295,36 @@ private fun PodcastBrowser(
                     player.playPodcast(episode)
                 }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) { if (activePlayingEpisode?.id == episode.id && isPlaying) LiveWaveform(isPlaying = true, modifier = Modifier.size(28.dp)) else Icon(Icons.Default.PlayCircleFilled, null, tint = Neon, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { if (activePlayingEpisode?.id == episode.id && isPlaying) Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(episode.title, color = if (activePlayingEpisode?.id == episode.id && isPlaying) Neon else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(listOf(episode.published, episode.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { episode.showTitle }, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (episodes.isEmpty()) item { Text("No playable episodes were found in this feed.", color = Color.LightGray, fontSize = 12.sp) } }
         else { val displayed = if (showFavourites) savedShows else shows; LazyColumn(state = showsListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; IconButton(onClick = {
-                    val removing = show.id in favourites
-                    favourites = if (removing) favourites - show.id else favourites + show.id
-                    val records = savedShows.filterNot { it.id == show.id }.toMutableList()
-                    if (!removing) records.add(show)
-                    savedShows = records
-                    val savedRecords = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().toMutableSet()
-                    val showRecord = JSONObject().apply {
-                        put("id", show.id); put("title", show.title); put("publisher", show.publisher)
-                        put("artworkUrl", show.artworkUrl); put("feedUrl", show.feedUrl); put("country", show.country)
-                    }.toString()
-                    savedRecords.removeAll { raw -> runCatching { JSONObject(raw).optString("id") == show.id }.getOrDefault(false) }
-                    if (removing) {
-                        savedStore.remove(show.id)
-                    } else {
-                        savedStore.save(show)
-                        savedRecords.add(showRecord)
+                    // Determine the toggle from the actual saved records, not the legacy ID set.
+                    // Old IDs without a full record must not make a show look saved or block saving it.
+                    val removing = savedShows.any { it.id == show.id }
+                    val records = if (removing) savedShows.filterNot { it.id == show.id } else (savedShows + show).distinctBy { it.id }
+                    try {
+                        if (removing) savedStore.remove(show.id) else savedStore.save(show)
+                        val verified = savedStore.all()
+                        if (verified.any { it.id == show.id } == removing) {
+                            throw IllegalStateException("The saved podcast could not be verified on this device.")
+                        }
+                        savedShows = verified
+                        favourites = verified.map { it.id }.toSet()
+                        val savedRecords = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().toMutableSet()
+                        savedRecords.removeAll { raw -> runCatching { JSONObject(raw).optString("id") == show.id }.getOrDefault(false) }
+                        if (!removing) {
+                            savedRecords.add(JSONObject().apply {
+                                put("id", show.id); put("title", show.title); put("publisher", show.publisher)
+                                put("artworkUrl", show.artworkUrl); put("feedUrl", show.feedUrl); put("country", show.country)
+                            }.toString())
+                        }
+                        prefs.edit()
+                            .putStringSet("favourite_shows", favourites)
+                            .putStringSet("favourite_show_records", savedRecords)
+                            .commit()
+                        Toast.makeText(context, if (removing) "Podcast removed from Saved" else "Podcast saved", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        savedShows = savedStore.all()
+                        favourites = savedShows.map { it.id }.toSet()
+                        Toast.makeText(context, e.message ?: "Couldn't save podcast", Toast.LENGTH_LONG).show()
                     }
-                    // Keep a second local copy in preferences as a recovery path if the database is reset.
-                    prefs.edit()
-                        .putStringSet("favourite_shows", favourites)
-                        .putStringSet("favourite_show_records", savedRecords)
-                        .apply()
                 }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
         activePlayingEpisode?.let { episode ->
             Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
