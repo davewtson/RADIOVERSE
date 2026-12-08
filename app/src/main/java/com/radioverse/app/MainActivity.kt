@@ -1242,7 +1242,17 @@ private fun PodcastBrowser(
             episodes = emptyList()
             showFavourites = true
             // Refresh from disk before rendering Saved, so the database always wins over stale UI state.
-            savedShows = savedStore.all()
+            val databaseShows = runCatching { savedStore.all() }.getOrDefault(emptyList())
+            val preferenceShows = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().mapNotNull { raw ->
+                runCatching {
+                    JSONObject(raw).let { o -> PodcastShow(
+                        o.getString("id"), o.getString("title"), o.getString("publisher"),
+                        o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
+                    ) }
+                }.getOrNull()
+            }
+            savedShows = (databaseShows + preferenceShows).distinctBy { it.id }
+            runCatching { savedStore.replaceAll(savedShows) }
             favourites = favourites + savedShows.map { it.id }.toSet()
             val missingIds = favourites - savedShows.map { it.id }.toSet()
             if (missingIds.isNotEmpty()) {
@@ -1304,8 +1314,23 @@ private fun PodcastBrowser(
                     val records = savedShows.filterNot { it.id == show.id }.toMutableList()
                     if (!removing) records.add(show)
                     savedShows = records
-                    if (removing) savedStore.remove(show.id) else savedStore.save(show)
-                    prefs.edit().putStringSet("favourite_shows", favourites).apply()
+                    val savedRecords = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().toMutableSet()
+                    val showRecord = JSONObject().apply {
+                        put("id", show.id); put("title", show.title); put("publisher", show.publisher)
+                        put("artworkUrl", show.artworkUrl); put("feedUrl", show.feedUrl); put("country", show.country)
+                    }.toString()
+                    savedRecords.removeAll { raw -> runCatching { JSONObject(raw).optString("id") == show.id }.getOrDefault(false) }
+                    if (removing) {
+                        savedStore.remove(show.id)
+                    } else {
+                        savedStore.save(show)
+                        savedRecords.add(showRecord)
+                    }
+                    // Keep a second local copy in preferences as a recovery path if the database is reset.
+                    prefs.edit()
+                        .putStringSet("favourite_shows", favourites)
+                        .putStringSet("favourite_show_records", savedRecords)
+                        .apply()
                 }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
         activePlayingEpisode?.let { episode ->
             Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
