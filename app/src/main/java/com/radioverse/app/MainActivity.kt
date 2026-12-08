@@ -169,6 +169,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var recentTab by remember { mutableStateOf(false) }
     var settingsTab by remember { mutableStateOf(false) }
     var localRadioTab by remember { mutableStateOf(false) }
+    var podcastsTab by remember { mutableStateOf(false) }
     var localCity by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
@@ -304,6 +305,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
                     NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
+                    NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
                     NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
                     NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
                     NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
@@ -324,7 +326,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.width(8.dp))
                     Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
-                if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && current == null) {
+                if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && !podcastsTab && current == null) {
                     recentStations.firstOrNull()?.let { lastStation ->
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
@@ -350,6 +352,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                     }
                 }
+                if (podcastsTab) {
+                    PodcastBrowser(player = player, isPlaying = isPlaying, context = context)
+                } else {
                 if (settingsTab) {
                     Text("SETTINGS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
@@ -777,6 +782,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
 
+                }
                 AnimatedVisibility(
                     visible = takeMeTransitionStation != null,
                     enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(240)),
@@ -984,5 +990,36 @@ private fun LiveWaveform(isPlaying: Boolean, modifier: Modifier = Modifier) {
                     .background(Neon, RoundedCornerShape(3.dp))
             )
         }
+    }
+}
+
+@Composable
+private fun PodcastBrowser(player: RadioPlayer, isPlaying: Boolean, context: android.content.Context) {
+    val scope = rememberCoroutineScope()
+    val catalog = remember { PodcastCatalog() }
+    val prefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
+    var country by remember { mutableStateOf(PodcastCatalog.countries.first()) }
+    var category by remember { mutableStateOf(PodcastCatalog.categories.first()) }
+    var shows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
+    var selectedShow by remember { mutableStateOf<PodcastShow?>(null) }
+    var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
+    var favourites by remember { mutableStateOf(prefs.getStringSet("favourite_shows", emptySet())?.toSet() ?: emptySet()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var playingEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
+    var showFavourites by remember { mutableStateOf(false) }
+    fun loadShows() { selectedShow = null; episodes = emptyList(); showFavourites = false; loading = true; error = ""; scope.launch { try { shows = catalog.findShows(country, category) } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }; loading = false } }
+    LaunchedEffect(Unit) { loadShows() }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); TextButton(onClick = { selectedShow = null; episodes = emptyList(); showFavourites = true }) { Icon(Icons.Default.Favorite, null, tint = Neon); Text("SAVED", color = Neon) }; if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
+        Text("English-language podcasts", color = Color.LightGray, fontSize = 12.sp); Spacer(Modifier.height(8.dp))
+        if (selectedShow == null && !showFavourites) { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.countries) { item -> FilterChip(selected = country == item, onClick = { country = item; loadShows() }, label = { Text(item.name) }) } }; Spacer(Modifier.height(6.dp)); LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.categories) { item -> FilterChip(selected = category == item, onClick = { category = item; loadShows() }, label = { Text(item.title) }) } } }
+        if (selectedShow != null) { Text(selectedShow!!.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2); Text(selectedShow!!.publisher + " • " + selectedShow!!.country, color = Color.LightGray, fontSize = 11.sp) } else if (showFavourites) Text("YOUR SAVED SHOWS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Neon) }
+        else if (error.isNotBlank()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) { Text(error, color = Color(0xFFFF8A80)); TextButton(onClick = { loadShows() }) { Text("TRY AGAIN", color = Neon) } }
+        else if (selectedShow != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(episodes, key = { it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.PlayCircleFilled, null, tint = Neon, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(listOf(episode.published, episode.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { episode.showTitle }, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (episodes.isEmpty()) item { Text("No playable episodes were found in this feed.", color = Color.LightGray, fontSize = 12.sp) } }
+        else { val displayed = if (showFavourites) shows.filter { it.id in favourites } else shows; LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; IconButton(onClick = { favourites = if (show.id in favourites) favourites - show.id else favourites + show.id; prefs.edit().putStringSet("favourite_shows", favourites).apply() }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (displayed.isEmpty()) item { Text(if (showFavourites) "No saved shows yet." else "No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
+        playingEpisode?.let { episode -> Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(if (isPlaying) "PODCAST PLAYING" else "PODCAST SELECTED", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(episode.title, color = Color.White, fontSize = 11.sp, maxLines = 1) }; IconButton(onClick = { player.toggle() }) { Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, null, tint = Neon) } } }
     }
 }
