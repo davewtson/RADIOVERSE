@@ -71,7 +71,9 @@ class PodcastCatalog(
             PodcastCategory("mystery", "Mystery & Thriller", "mystery thriller"),
             PodcastCategory("interviews", "Interviews & Celebrity", "interviews celebrity"),
             PodcastCategory("lifestyle", "Lifestyle", "lifestyle"),
-            PodcastCategory("business", "Business & Money", "business finance")
+            PodcastCategory("business", "Business & Money", "business finance"),
+            PodcastCategory("movies", "Movies", "movies film cinema"),
+            PodcastCategory("tv", "TV", "television tv shows")
         )
     }
 
