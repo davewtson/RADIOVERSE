@@ -1000,6 +1000,7 @@ private fun PodcastBrowser(player: RadioPlayer, isPlaying: Boolean, context: and
     val prefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
     var country by remember { mutableStateOf(PodcastCatalog.countries.first()) }
     var category by remember { mutableStateOf(PodcastCatalog.categories.first()) }
+    var featured by remember { mutableStateOf("categories") }
     var shows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
     var selectedShow by remember { mutableStateOf<PodcastShow?>(null) }
     var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
@@ -1008,12 +1009,40 @@ private fun PodcastBrowser(player: RadioPlayer, isPlaying: Boolean, context: and
     var error by remember { mutableStateOf("") }
     var playingEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
     var showFavourites by remember { mutableStateOf(false) }
-    fun loadShows() { selectedShow = null; episodes = emptyList(); showFavourites = false; loading = true; error = ""; scope.launch { try { shows = catalog.findShows(country, category) } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }; loading = false } }
+    fun loadShows() { featured = "categories"; selectedShow = null; episodes = emptyList(); showFavourites = false; loading = true; error = ""; scope.launch { try { shows = catalog.findShows(country, category) } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }; loading = false } }
+    fun loadFeatured(section: String) {
+        featured = section; selectedShow = null; episodes = emptyList(); showFavourites = false
+        loading = true; error = ""
+        scope.launch {
+            try {
+                shows = when (section) {
+                    "world" -> catalog.findWorldTop100()
+                    "bbc" -> catalog.findBroadcasterShows("BBC")
+                    "rte" -> catalog.findBroadcasterShows("RTÉ")
+                    else -> catalog.findShows(country, category)
+                }
+            } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }
+            loading = false
+        }
+    }
     LaunchedEffect(Unit) { loadShows() }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); TextButton(onClick = { selectedShow = null; episodes = emptyList(); showFavourites = true }) { Icon(Icons.Default.Favorite, null, tint = Neon); Text("SAVED", color = Neon) }; if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
         Text("English-language podcasts", color = Color.LightGray, fontSize = 12.sp); Spacer(Modifier.height(8.dp))
-        if (selectedShow == null && !showFavourites) { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.countries) { item -> FilterChip(selected = country == item, onClick = { country = item; loadShows() }, label = { Text(item.name) }) } }; Spacer(Modifier.height(6.dp)); LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.categories) { item -> FilterChip(selected = category == item, onClick = { category = item; loadShows() }, label = { Text(item.title) }) } } }
+        if (selectedShow == null && !showFavourites) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { FilterChip(selected = featured == "world", onClick = { loadFeatured("world") }, label = { Text("🌍 WORLD TOP 100") }) }
+                item { FilterChip(selected = featured == "bbc", onClick = { loadFeatured("bbc") }, label = { Text("BBC PODCASTS") }) }
+                item { FilterChip(selected = featured == "rte", onClick = { loadFeatured("rte") }, label = { Text("RTÉ PODCASTS") }) }
+                item { FilterChip(selected = featured == "categories", onClick = { loadShows() }, label = { Text("CATEGORIES") }) }
+            }
+            if (featured == "categories") {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.countries) { item -> FilterChip(selected = country == item, onClick = { country = item; loadShows() }, label = { Text(item.name) }) } }
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.categories) { item -> FilterChip(selected = category == item, onClick = { category = item; loadShows() }, label = { Text(item.title) }) } }
+            }
+        }
         if (selectedShow != null) { Text(selectedShow!!.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2); Text(selectedShow!!.publisher + " • " + selectedShow!!.country, color = Color.LightGray, fontSize = 11.sp) } else if (showFavourites) Text("YOUR SAVED SHOWS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Neon) }
