@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -1123,6 +1124,7 @@ private fun PodcastBrowser(
     var category by remember { mutableStateOf(PodcastCatalog.categories.first()) }
     var featured by remember { mutableStateOf("categories") }
     var shows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
+    val showsListState = rememberLazyListState()
     var selectedShow by remember { mutableStateOf<PodcastShow?>(null) }
     var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
     var favourites by remember { mutableStateOf(prefs.getStringSet("favourite_shows", emptySet())?.toSet() ?: emptySet()) }
@@ -1179,28 +1181,7 @@ private fun PodcastBrowser(
     val activePlayingEpisode = playingEpisode?.takeIf {
         currentMediaItemId?.startsWith("episode:") == true && it.id == currentMediaItemId
     }
-    BackHandler(enabled = selectedShow == null && currentMediaItemId?.startsWith("episode:") == true && !showFavourites) {
-        val savedShowJson = prefs.getString("last_playing_show", null)
-        if (!savedShowJson.isNullOrBlank()) {
-            runCatching {
-                val s = JSONObject(savedShowJson)
-                PodcastShow(s.getString("id"), s.getString("title"), s.getString("publisher"), s.getString("artworkUrl"), s.getString("feedUrl"), s.getString("country"))
-            }.getOrNull()?.let { show ->
-                selectedShow = show
-                loading = true
-                error = ""
-                scope.launch {
-                    try {
-                        episodes = catalog.loadEpisodes(show)
-                    } catch (e: Exception) {
-                        episodes = emptyList()
-                        error = e.message ?: "Episodes could not be loaded"
-                    }
-                    loading = false
-                }
-            }
-        }
-    }
+
     LaunchedEffect(activePlayingEpisode?.id) {
         while (activePlayingEpisode != null) {
             playbackPosition = player.currentPositionMs.coerceAtLeast(0L)
@@ -1264,7 +1245,7 @@ private fun PodcastBrowser(
                     }
                     player.playPodcast(episode)
                 }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) { if (activePlayingEpisode?.id == episode.id && isPlaying) LiveWaveform(isPlaying = true, modifier = Modifier.size(28.dp)) else Icon(Icons.Default.PlayCircleFilled, null, tint = Neon, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { if (activePlayingEpisode?.id == episode.id && isPlaying) Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(episode.title, color = if (activePlayingEpisode?.id == episode.id && isPlaying) Neon else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(listOf(episode.published, episode.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { episode.showTitle }, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (episodes.isEmpty()) item { Text("No playable episodes were found in this feed.", color = Color.LightGray, fontSize = 12.sp) } }
-        else { val displayed = if (showFavourites) shows.filter { it.id in favourites } else shows; LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; IconButton(onClick = { favourites = if (show.id in favourites) favourites - show.id else favourites + show.id; prefs.edit().putStringSet("favourite_shows", favourites).apply() }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
+        else { val displayed = if (showFavourites) shows.filter { it.id in favourites } else shows; LazyColumn(state = showsListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; IconButton(onClick = { favourites = if (show.id in favourites) favourites - show.id else favourites + show.id; prefs.edit().putStringSet("favourite_shows", favourites).apply() }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
         activePlayingEpisode?.let { episode ->
             Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)))
