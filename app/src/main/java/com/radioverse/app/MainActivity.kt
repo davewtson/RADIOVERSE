@@ -1137,6 +1137,21 @@ private fun PodcastBrowser(
     val scope = rememberCoroutineScope()
     val catalog = remember { PodcastCatalog() }
     val prefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
+    val savedStore = remember { PodcastSavedStore(context.applicationContext) }
+    // One-time migration: copy any full podcast records from the previous preferences store.
+    LaunchedEffect(Unit) {
+        if (savedStore.all().isEmpty()) {
+            val legacy = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().mapNotNull { raw ->
+                runCatching {
+                    JSONObject(raw).let { o -> PodcastShow(
+                        o.getString("id"), o.getString("title"), o.getString("publisher"),
+                        o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
+                    ) }
+                }.getOrNull()
+            }
+            if (legacy.isNotEmpty()) savedStore.replaceAll(legacy)
+        }
+    }
     var country by remember { mutableStateOf(PodcastCatalog.countries.first()) }
     var category by remember { mutableStateOf(PodcastCatalog.categories.first()) }
     var featured by remember { mutableStateOf("categories") }
@@ -1144,21 +1159,8 @@ private fun PodcastBrowser(
     val showsListState = rememberLazyListState()
     var selectedShow by remember { mutableStateOf<PodcastShow?>(null) }
     var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
-    var favourites by remember { mutableStateOf(prefs.getStringSet("favourite_shows", emptySet())?.toSet() ?: emptySet()) }
-    var savedShows by remember {
-        mutableStateOf<List<PodcastShow>>(
-            prefs.getStringSet("favourite_show_records", emptySet())?.mapNotNull { raw ->
-                runCatching {
-                    JSONObject(raw).let { o ->
-                        PodcastShow(
-                            o.getString("id"), o.getString("title"), o.getString("publisher"),
-                            o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
-                        )
-                    }
-                }.getOrNull()
-            } ?: emptyList<PodcastShow>()
-        )
-    }
+    var savedShows by remember { mutableStateOf(savedStore.all()) }
+    var favourites by remember { mutableStateOf(savedShows.map { it.id }.toSet() + (prefs.getStringSet("favourite_shows", emptySet()) ?: emptySet())) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var playingEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
@@ -1248,11 +1250,9 @@ private fun PodcastBrowser(
                         val recovered = catalog.lookupShows(missingIds)
                         val merged = (savedShows + recovered).distinctBy { it.id }
                         savedShows = merged
-                        val encoded = merged.map { item -> JSONObject().apply {
-                            put("id", item.id); put("title", item.title); put("publisher", item.publisher)
-                            put("artworkUrl", item.artworkUrl); put("feedUrl", item.feedUrl); put("country", item.country)
-                        }.toString() }.toSet()
-                        prefs.edit().putStringSet("favourite_show_records", encoded).apply()
+                        savedStore.replaceAll(merged)
+                        favourites = merged.map { it.id }.toSet()
+                        prefs.edit().putStringSet("favourite_shows", favourites).apply()
                     } catch (e: Exception) {
                         error = "Couldn't reload saved podcasts. Check your connection and try again."
                     } finally { loading = false }
@@ -1302,11 +1302,8 @@ private fun PodcastBrowser(
                     val records = savedShows.filterNot { it.id == show.id }.toMutableList()
                     if (!removing) records.add(show)
                     savedShows = records
-                    val encoded = records.map { item -> JSONObject().apply {
-                        put("id", item.id); put("title", item.title); put("publisher", item.publisher)
-                        put("artworkUrl", item.artworkUrl); put("feedUrl", item.feedUrl); put("country", item.country)
-                    }.toString() }.toSet()
-                    prefs.edit().putStringSet("favourite_shows", favourites).putStringSet("favourite_show_records", encoded).apply()
+                    if (removing) savedStore.remove(show.id) else savedStore.save(show)
+                    prefs.edit().putStringSet("favourite_shows", favourites).apply()
                 }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
         activePlayingEpisode?.let { episode ->
             Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
