@@ -105,6 +105,28 @@ class PodcastCatalog(
             }
         }
 
+    suspend fun lookupShows(ids: Set<String>): List<PodcastShow> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
+        val found = ArrayList<PodcastShow>()
+        ids.toList().chunked(50).forEach { batch ->
+            val url = "https://itunes.apple.com/lookup?id=" + batch.joinToString(",") + "&entity=podcast"
+            val results = getJson(url).optJSONArray("results") ?: return@forEach
+            for (index in 0 until results.length()) {
+                val row = results.optJSONObject(index) ?: continue
+                val id = row.optLong("collectionId").toString()
+                val title = row.optString("collectionName").trim()
+                val feed = row.optString("feedUrl").trim()
+                if (id == "0" || title.isBlank()) continue
+                found.add(PodcastShow(
+                    id, title, row.optString("artistName"),
+                    row.optString("artworkUrl600").ifBlank { row.optString("artworkUrl100") },
+                    feed, row.optString("country").ifBlank { "Saved" }
+                ))
+            }
+        }
+        found
+    }
+
     suspend fun findWorldTop100(): List<PodcastShow> = withContext(Dispatchers.IO) {
         // Radioverse composite: rank points across six English-speaking storefronts.
         data class Ranked(val show: PodcastShow, var score: Int)
