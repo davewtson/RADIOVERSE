@@ -165,7 +165,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 current = null
             } else if (item != null) {
                 activePodcastTitle = ""; activePodcastShow = ""; activePodcastArtwork = ""
-                recentStations.firstOrNull { it.id == item.mediaId }?.let { current = it; podcastsTab = false }
+                recentStations.firstOrNull { it.id == item.mediaId }?.let { current = it }
             } else activePodcast = false
         }
         player.onPlaybackChanged = { playing ->
