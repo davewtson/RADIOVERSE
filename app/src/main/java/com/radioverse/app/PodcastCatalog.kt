@@ -3,6 +3,8 @@ package com.radioverse.app
 import android.net.Uri
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -105,9 +107,19 @@ class PodcastCatalog(
         // Radioverse composite: rank points across six English-speaking storefronts.
         data class Ranked(val show: PodcastShow, var score: Int)
         val ranked = LinkedHashMap<String, Ranked>()
-        for (market in countries) {
-            val url = "https://rss.marketingtools.apple.com/api/v2/" + market.code + "/podcasts/top/100/podcasts.json"
-            val results = getJson(url).optJSONObject("feed")?.optJSONArray("results") ?: continue
+        // Fetch markets concurrently so a slow storefront cannot stall the whole screen.
+        val marketResults = supervisorScope {
+            countries.map { market ->
+                async {
+                    runCatching {
+                        val url = "https://rss.marketingtools.apple.com/api/v2/" + market.code + "/podcasts/top/100/podcasts.json"
+                        market to getJson(url).optJSONObject("feed")?.optJSONArray("results")
+                    }.getOrNull()
+                }
+            }.mapNotNull { it.await() }
+        }
+        for ((market, results) in marketResults) {
+            if (results == null) continue
             for (index in 0 until results.length()) {
                 val row = results.optJSONObject(index) ?: continue
                 val id = row.optString("id").substringAfterLast("/").trim()
