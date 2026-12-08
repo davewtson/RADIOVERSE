@@ -192,12 +192,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var settingsTab by remember { mutableStateOf(false) }
     var localRadioTab by remember { mutableStateOf(false) }
     val podcastPrefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
-    var podcastsTab by remember { mutableStateOf(podcastPrefs.getBoolean("restore_podcasts_tab", false)) }
-    // If playback reconnects to an active podcast (for example after reopening the app),
-    // restore the Podcasts screen instead of falling back to the radio station browser.
-    LaunchedEffect(activePodcast) {
-        if (activePodcast) podcastsTab = true
-    }
+    var podcastsTab by remember { mutableStateOf(false) }
+    // Podcast playback can reconnect in the background, but app launch always opens the main radio screen.
     var localCity by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
