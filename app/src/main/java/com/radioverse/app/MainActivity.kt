@@ -500,6 +500,29 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Search countries or stations") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val term = query.trim()
+                                val match = countries.firstOrNull { it.equals(term, ignoreCase = true) }
+                                    ?: countries.firstOrNull { it.startsWith(term, ignoreCase = true) }
+                                if (term.isNotBlank() && match != null) chooseCountry(match)
+                                else if (term.isNotBlank()) refresh(term)
+                            }) { Icon(Icons.Default.ArrowForward, "Search world tour") }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Neon,
+                            unfocusedBorderColor = CardBlue,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
                     Spacer(Modifier.height(6.dp))
                     Spacer(Modifier.height(4.dp))
                     OutlinedTextField(
@@ -581,7 +604,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         items(countries.filter { it.contains(query, ignoreCase = true) }) { country ->
-                            AssistChip(onClick = { chooseCountry(country) }, label = { Text(country) })
+                            AssistChip(
+                                onClick = { chooseCountry(country) },
+                                label = { Text(country) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedCountry == country) Neon else CardBlue,
+                                    labelColor = if (selectedCountry == country) Midnight else Color.White
+                                ),
+                                border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = Neon.copy(alpha = 0.35f)
+                                )
+                            )
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -729,6 +764,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 colors = AssistChipDefaults.assistChipColors(
                                     containerColor = if (selectedCountry == country) Neon else CardBlue,
                                     labelColor = if (selectedCountry == country) Midnight else Color.White
+                                ),
+                                border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = Neon.copy(alpha = 0.35f)
                                 )
                             )
                         }
