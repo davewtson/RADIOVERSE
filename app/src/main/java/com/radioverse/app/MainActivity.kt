@@ -191,6 +191,29 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var localRadioTab by remember { mutableStateOf(false) }
     val podcastPrefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
     var podcastsTab by remember { mutableStateOf(podcastPrefs.getBoolean("restore_podcasts_tab", false)) }
+    // When Android's media notification opens the app, route to the screen
+    // matching the media session's actual current item, not the last saved tab.
+    LaunchedEffect(activeMediaItemId) {
+        if (activeMediaItemId != null) {
+            val podcastIsActive = activeMediaItemId.startsWith("episode:")
+            podcastsTab = podcastIsActive
+            if (podcastIsActive) {
+                settingsTab = false
+                localRadioTab = false
+                recentTab = false
+                favouriteTab = false
+                artistsTab = false
+                worldTourTab = false
+            } else {
+                settingsTab = false
+                localRadioTab = false
+                recentTab = false
+                favouriteTab = false
+                artistsTab = false
+                worldTourTab = false
+            }
+        }
+    }
     var localCity by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
