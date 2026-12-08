@@ -65,12 +65,11 @@ class RadioBrowserApi {
         }
 
         var discovered: List<String>? = null
-        repeat(attempts.size) {
+        for (index in attempts.indices) {
             val result = results.receive()
-            if (result.isSuccess && !result.getOrThrow().isEmpty()) {
+            if (result.isSuccess && result.getOrThrow().isNotEmpty()) {
                 discovered = result.getOrThrow()
-                attempts.forEach { it.cancel() }
-                return@repeat
+                break
             }
         }
         attempts.forEach { it.cancel() }
