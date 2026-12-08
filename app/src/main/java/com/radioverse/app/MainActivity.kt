@@ -1242,6 +1242,9 @@ private fun PodcastBrowser(
             selectedShow = null
             episodes = emptyList()
             showFavourites = true
+            // Refresh from disk before rendering Saved, so the database always wins over stale UI state.
+            savedShows = savedStore.all()
+            favourites = favourites + savedShows.map { it.id }.toSet()
             val missingIds = favourites - savedShows.map { it.id }.toSet()
             if (missingIds.isNotEmpty()) {
                 loading = true
