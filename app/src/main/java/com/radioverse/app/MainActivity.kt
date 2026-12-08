@@ -843,19 +843,35 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp, max = 62.dp)
+                            .heightIn(min = 58.dp, max = 66.dp)
                             .background(CardBlue, RoundedCornerShape(13.dp))
                             .clickable { playerExpanded = true }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(10.dp))
+                        val stationArtwork = stationArtworkUrl(station)
+                        if (stationArtwork.isNotBlank()) {
+                            AsyncImage(
+                                model = stationArtwork,
+                                contentDescription = "${station.name} artwork",
+                                modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp))
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Radio, contentDescription = null, tint = Neon, modifier = Modifier.size(25.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(9.dp))
+                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                            Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                            Text(if (isPlaying) "RADIO PLAYING" else "RADIO PAUSED", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                             val trackLine = listOf(currentArtist, currentTrackTitle).filter { it.isNotBlank() }.joinToString(" — ")
-                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: trackLine.ifBlank { "Waiting for song information…" }
+                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: trackLine.ifBlank { "Live radio" }
                             Text(
                                 statusLine,
                                 color = if (playbackError.isNullOrBlank()) Color.LightGray else Color(0xFFFF8A80),
@@ -864,7 +880,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             )
                         }
                         IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
-                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "Pause" else "Play", tint = Neon, modifier = Modifier.size(30.dp))
+                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "Pause radio" else "Play radio", tint = Neon, modifier = Modifier.size(29.dp))
                         }
                     }
                     Spacer(Modifier.height(5.dp))
