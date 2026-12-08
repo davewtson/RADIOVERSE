@@ -123,7 +123,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var passportExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var artistRadioSearch by remember { mutableStateOf(false) }
-    var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
+    var stations by remember { mutableStateOf(decodeStations(context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE).getString("popular_cache", null))) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var currentArtist by remember { mutableStateOf("") }
@@ -216,17 +216,38 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
 
     fun runLoad(block: suspend () -> List<RadioStation>) {
         scope.launch {
-            loading = true
+            loading = stations.isEmpty()
             error = null
             try {
-                stations = block()
-            } catch (e: Exception) {
-                error = e.message ?: "Unable to load stations"
-                takeMeLoading = false
-                takeMeTransitionStation = null
-                announceTakeMePlaying = false
+                var loaded: List<RadioStation>? = null
+                var failure: Exception? = null
+                repeat(2) { attempt ->
+                    if (loaded == null) {
+                        try { loaded = block() } catch (e: Exception) {
+                            failure = e
+                            if (attempt == 0) delay(900)
+                        }
+                    }
+                }
+                if (loaded != null) {
+                    stations = loaded!!
+                    if (browseMode == "Popular" && query.isBlank()) {
+                        libraryPrefs.edit().putString("popular_cache", encodeStations(loaded!!)).apply()
+                    }
+                } else if (stations.isEmpty()) {
+                    error = failure?.message ?: "Unable to load stations"
+                } else {
+                    error = null
+                    Toast.makeText(context, "Directory unavailable — showing saved stations", Toast.LENGTH_SHORT).show()
+                }
+                if (failure != null && loaded == null) {
+                    takeMeLoading = false
+                    takeMeTransitionStation = null
+                    announceTakeMePlaying = false
+                }
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
