@@ -18,43 +18,64 @@ class RadioBrowserApi {
         .callTimeout(8, TimeUnit.SECONDS)
         .build()
 
-    // Discover mirrors as recommended by Radio Browser; known hosts are fallback only.
-    private val fallbackServers = listOf(
+    // Discover mirror hostnames through Radio Browser's /json/servers endpoint.
+    // DNS reverse lookups are unreliable on some Android networks, so do not
+    // treat an IP address's canonicalHostName as a guaranteed mirror name.
+    private val bootstrapServers = listOf(
         "de1.api.radio-browser.info",
         "nl1.api.radio-browser.info",
         "at1.api.radio-browser.info"
     )
 
-    private fun discoverServers(): List<String> {
-        val discovered = runCatching {
-            InetAddress.getAllByName("all.api.radio-browser.info")
-                .mapNotNull { address ->
-                    address.canonicalHostName.lowercase()
-                        .takeIf { it.endsWith(".api.radio-browser.info") && it != "all.api.radio-browser.info" }
-                }
-                .distinct()
-        }.getOrDefault(emptyList())
-        return (discovered + fallbackServers).distinct().shuffled()
-    }
+    @Volatile
+    private var cachedServers: List<String>? = null
 
-    // Resolve the mirror pool once per API client, not for every directory request.
-    private val servers: List<String> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { discoverServers() }
-
-    private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
-        var lastFailure: Exception? = null
-        for ((index, server) in servers.withIndex()) {
+    private suspend fun discoverServers(): List<String> = withContext(Dispatchers.IO) {
+        cachedServers?.let { return@withContext it }
+        val discovered = mutableListOf<String>()
+        for (bootstrap in bootstrapServers) {
             try {
                 val request = Request.Builder()
-                    .url("https://" + server + "/json/" + path)
+                    .url("https://$bootstrap/json/servers")
                     .header("User-Agent", "RADIOVERSE/1.0")
                     .build()
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("Radio directory unavailable (" + response.code + ")")
+                    if (response.isSuccessful) {
+                        val array = JSONArray(response.body?.string().orEmpty())
+                        for (i in 0 until array.length()) {
+                            val name = array.getJSONObject(i).optString("name").lowercase()
+                            if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) {
+                                discovered.add(name)
+                            }
+                        }
+                    }
+                }
+                if (discovered.isNotEmpty()) break
+            } catch (_: Exception) {
+                // A failed bootstrap mirror must not prevent trying another.
+            }
+        }
+        val result = (discovered.distinct().shuffled() + bootstrapServers).distinct()
+        cachedServers = result
+        result
+    }
+
+    private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
+        var lastFailure: Exception? = null
+        val serverList = discoverServers()
+        for ((index, server) in serverList.withIndex()) {
+            try {
+                val request = Request.Builder()
+                    .url("https://$server/json/$path")
+                    .header("User-Agent", "RADIOVERSE/1.0")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("Radio directory unavailable (${response.code})")
                     return@withContext JSONArray(response.body?.string().orEmpty())
                 }
             } catch (e: Exception) {
                 lastFailure = e
-                if (index < servers.lastIndex) delay(350L * (index + 1))
+                if (index < serverList.lastIndex) delay(200L)
             }
         }
         throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
