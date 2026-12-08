@@ -3,6 +3,10 @@ package com.radioverse.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.selects.onAwait
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -13,9 +17,9 @@ import java.util.concurrent.TimeUnit
 
 class RadioBrowserApi {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
-        .callTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
         .build()
 
     // Discover mirror hostnames through Radio Browser's /json/servers endpoint.
@@ -29,54 +33,80 @@ class RadioBrowserApi {
 
     @Volatile
     private var cachedServers: List<String>? = null
+    @Volatile
+    private var preferredServer: String? = null
 
-    private suspend fun discoverServers(): List<String> = withContext(Dispatchers.IO) {
-        cachedServers?.let { return@withContext it }
-        val discovered = mutableListOf<String>()
-        for (bootstrap in bootstrapServers) {
-            try {
-                val request = Request.Builder()
-                    .url("https://$bootstrap/json/servers")
-                    .header("User-Agent", "RADIOVERSE/1.0")
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val array = JSONArray(response.body?.string().orEmpty())
-                        for (i in 0 until array.length()) {
-                            val name = array.getJSONObject(i).optString("name").lowercase()
-                            if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) {
-                                discovered.add(name)
+    private suspend fun discoverServers(): List<String> {
+        cachedServers?.let { return it }
+        val discovered = coroutineScope {
+            val attempts = bootstrapServers.map { bootstrap ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val request = Request.Builder()
+                            .url("https://$bootstrap/json/servers")
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .build()
+                        client.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) throw IOException("Mirror discovery failed (\${response.code})")
+                            val array = JSONArray(response.body?.string().orEmpty())
+                            buildList {
+                                for (i in 0 until array.length()) {
+                                    val name = array.getJSONObject(i).optString("name").lowercase()
+                                    if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) add(name)
+                                }
                             }
                         }
                     }
                 }
-                if (discovered.isNotEmpty()) break
-            } catch (_: Exception) {
-                // A failed bootstrap mirror must not prevent trying another.
             }
+            val pending = attempts.toMutableList()
+            var found = emptyList<String>()
+            while (pending.isNotEmpty() && found.isEmpty()) {
+                val (finished, result) = select<Pair<kotlinx.coroutines.Deferred<Result<List<String>>>, Result<List<String>>>> {
+                    pending.forEach { task -> task.onAwait { task to it } }
+                }
+                pending.remove(finished)
+                found = result.getOrNull().orEmpty()
+            }
+            attempts.forEach { it.cancel() }
+            found
         }
-        val result = (discovered.distinct().shuffled() + bootstrapServers).distinct()
+        val result = (discovered.distinct() + bootstrapServers).distinct()
         cachedServers = result
-        result
+        return result
     }
 
-    private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
-        var lastFailure: Exception? = null
-        val serverList = discoverServers()
-        for ((index, server) in serverList.withIndex()) {
-            try {
-                val request = Request.Builder()
-                    .url("https://$server/json/$path")
-                    .header("User-Agent", "RADIOVERSE/1.0")
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("Radio directory unavailable (${response.code})")
-                    return@withContext JSONArray(response.body?.string().orEmpty())
+    private suspend fun getArray(path: String): JSONArray = coroutineScope {
+        val servers = discoverServers()
+        val ordered = listOfNotNull(preferredServer) + servers.filterNot { it == preferredServer }
+        val attempts = ordered.map { server ->
+            async(Dispatchers.IO) {
+                server to runCatching {
+                    val request = Request.Builder()
+                        .url("https://$server/json/$path")
+                        .header("User-Agent", "RADIOVERSE/1.0")
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("HTTP \${response.code}")
+                        JSONArray(response.body?.string().orEmpty())
+                    }
                 }
-            } catch (e: Exception) {
-                lastFailure = e
-                if (index < serverList.lastIndex) delay(200L)
             }
+        }
+        val pending = attempts.toMutableList()
+        var lastFailure: Throwable? = null
+        while (pending.isNotEmpty()) {
+            val (finished, result) = select<Pair<kotlinx.coroutines.Deferred<Pair<String, Result<JSONArray>>>, Pair<String, Result<JSONArray>>>> {
+                pending.forEach { task -> task.onAwait { task to it } }
+            }
+            pending.remove(finished)
+            val (server, response) = result
+            if (response.isSuccess) {
+                preferredServer = server
+                attempts.filterNot { it === finished }.forEach { it.cancel() }
+                return@coroutineScope response.getOrThrow()
+            }
+            lastFailure = response.exceptionOrNull()
         }
         throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
     }
