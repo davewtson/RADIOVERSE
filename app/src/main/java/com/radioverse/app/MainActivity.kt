@@ -1146,9 +1146,18 @@ private fun PodcastBrowser(
     var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
     var favourites by remember { mutableStateOf(prefs.getStringSet("favourite_shows", emptySet())?.toSet() ?: emptySet()) }
     var savedShows by remember {
-        mutableStateOf(prefs.getStringSet("favourite_show_records", emptySet())?.mapNotNull { raw ->
-            runCatching { JSONObject(raw).let { o -> PodcastShow(o.getString("id"), o.getString("title"), o.getString("publisher"), o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")) } }.getOrNull()
-        } ?: emptyList())
+        mutableStateOf<List<PodcastShow>>(
+            prefs.getStringSet("favourite_show_records", emptySet())?.mapNotNull { raw ->
+                runCatching {
+                    JSONObject(raw).let { o ->
+                        PodcastShow(
+                            o.getString("id"), o.getString("title"), o.getString("publisher"),
+                            o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
+                        )
+                    }
+                }.getOrNull()
+            } ?: emptyList<PodcastShow>()
+        )
     }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
