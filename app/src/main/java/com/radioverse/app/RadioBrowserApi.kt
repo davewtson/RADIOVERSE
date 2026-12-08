@@ -20,12 +20,12 @@ class RadioBrowserApi {
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
 
-    // Use known Radio Browser mirrors immediately. Avoid a separate
-    // /json/servers request on cold start before the first station can load.
+    // Use Radio Browser's all-host DNS endpoint, which routes to currently
+    // available infrastructure, plus the documented primary mirror as fallback.
+    // Avoid retired/stale mirror names that can return 503 or fail DNS.
     private val bootstrapServers = listOf(
-        "de1.api.radio-browser.info",
-        "nl1.api.radio-browser.info",
-        "at1.api.radio-browser.info"
+        "all.api.radio-browser.info",
+        "de1.api.radio-browser.info"
     )
 
     @Volatile
