@@ -532,6 +532,7 @@ class RadioPlayer(context: Context) {
     var onPlaybackChanged: ((Boolean) -> Unit)? = null
     val currentPositionMs: Long get() = controller?.currentPosition ?: 0L
     val durationMs: Long get() = controller?.duration?.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
+    val isBuffering: Boolean get() = controller?.playbackState == androidx.media3.common.Player.STATE_BUFFERING
 
     init {
         val appContext = context.applicationContext
