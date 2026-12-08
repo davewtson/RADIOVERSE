@@ -36,8 +36,8 @@ class RadioBrowserApi {
     private val responseCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val cacheFreshMs = 5 * 60 * 1000L
 
-    private suspend fun discoverServers(): List<String> {
-        cachedServers?.let { return it }
+    private suspend fun discoverServers(): List<String> = coroutineScope {
+        cachedServers?.let { return@coroutineScope it }
         val results = Channel<Result<List<String>>>(Channel.UNLIMITED)
         val attempts = bootstrapServers.map { bootstrap ->
             async(Dispatchers.IO) {
@@ -76,7 +76,7 @@ class RadioBrowserApi {
         // remain usable if /json/servers is slow or temporarily unavailable.
         val result = ((discovered ?: emptyList()) + bootstrapServers).distinct()
         cachedServers = result
-        return result
+        result
     }
 
     private suspend fun getArray(path: String): JSONArray = coroutineScope {
