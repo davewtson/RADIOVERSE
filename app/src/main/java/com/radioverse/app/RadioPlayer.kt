@@ -328,8 +328,8 @@ class RadioPlaybackService : MediaLibraryService() {
             this,
             0,
             Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+            }.putExtra("radioverse_open_podcasts", true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         mediaSession = MediaLibrarySession.Builder(this, player, libraryCallback)
@@ -530,6 +530,8 @@ class RadioPlayer(context: Context) {
     var onStreamChanged: ((String) -> Unit)? = null
     var onTrackInfo: ((String, String, String) -> Unit)? = null
     var onPlaybackChanged: ((Boolean) -> Unit)? = null
+    val currentPositionMs: Long get() = controller?.currentPosition ?: 0L
+    val durationMs: Long get() = controller?.duration?.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
 
     init {
         val appContext = context.applicationContext
@@ -632,6 +634,7 @@ class RadioPlayer(context: Context) {
             active.stop()
             val metadata = MediaMetadata.Builder().setTitle(episode.title).setArtist(episode.showTitle)
                 .setAlbumTitle("Podcast • " + episode.country)
+                .setDisplayTitle(episode.title)
                 .setArtworkUri(episode.artworkUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let(Uri::parse)).build()
             val item = MediaItem.Builder().setMediaId(episode.id).setUri(episode.audioUrl).setMediaMetadata(metadata).build()
             active.setMediaItem(item); active.prepare(); active.playWhenReady = true
