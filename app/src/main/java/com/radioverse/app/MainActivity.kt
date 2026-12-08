@@ -1236,7 +1236,29 @@ private fun PodcastBrowser(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); TextButton(onClick = { selectedShow = null; episodes = emptyList(); showFavourites = true }) { Icon(Icons.Default.Favorite, null, tint = Neon); Text("SAVED", color = Neon) }; if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); TextButton(onClick = {
+            selectedShow = null
+            episodes = emptyList()
+            showFavourites = true
+            val missingIds = favourites - savedShows.map { it.id }.toSet()
+            if (missingIds.isNotEmpty()) {
+                loading = true
+                scope.launch {
+                    try {
+                        val recovered = catalog.lookupShows(missingIds)
+                        val merged = (savedShows + recovered).distinctBy { it.id }
+                        savedShows = merged
+                        val encoded = merged.map { item -> JSONObject().apply {
+                            put("id", item.id); put("title", item.title); put("publisher", item.publisher)
+                            put("artworkUrl", item.artworkUrl); put("feedUrl", item.feedUrl); put("country", item.country)
+                        }.toString() }.toSet()
+                        prefs.edit().putStringSet("favourite_show_records", encoded).apply()
+                    } catch (e: Exception) {
+                        error = "Couldn't reload saved podcasts. Check your connection and try again."
+                    } finally { loading = false }
+                }
+            }
+        }) { Icon(Icons.Default.Favorite, null, tint = Neon); Text("SAVED", color = Neon) }; if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
         Text("English-language podcasts", color = Color.LightGray, fontSize = 12.sp); Spacer(Modifier.height(8.dp))
         if (selectedShow == null && !showFavourites) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
