@@ -46,7 +46,7 @@ class RadioBrowserApi {
                             .header("User-Agent", "RADIOVERSE/1.0")
                             .build()
                         client.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) throw IOException("Mirror discovery failed (\${response.code})")
+                            if (!response.isSuccessful) throw IOException("Mirror discovery failed (${response.code})")
                             val array = JSONArray(response.body?.string().orEmpty())
                             buildList {
                                 for (i in 0 until array.length()) {
@@ -59,7 +59,7 @@ class RadioBrowserApi {
                 }
             }
             val results = attempts.awaitAll()
-            val found = results.firstOrNull { it.isSuccess }?.getOrNull().orEmpty()
+            results.firstOrNull { it.isSuccess }?.getOrNull().orEmpty()
         }
         val result = (discovered.distinct() + bootstrapServers).distinct()
         cachedServers = result
@@ -127,7 +127,7 @@ class RadioBrowserApi {
 
     suspend fun load(query: String = ""): List<RadioStation> {
         val path = if (query.isBlank()) {
-            "stations/topclick/80"
+            "stations/topclick/80?limit=80&hidebroken=true&order=clickcount&reverse=true"
         } else {
             "stations/search?name=${URLEncoder.encode(query, "UTF-8")}&limit=80&hidebroken=true&order=clickcount&reverse=true"
         }
