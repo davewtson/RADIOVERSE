@@ -4,7 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -20,9 +19,8 @@ class RadioBrowserApi {
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
 
-    // Discover mirror hostnames through Radio Browser's /json/servers endpoint.
-    // DNS reverse lookups are unreliable on some Android networks, so do not
-    // treat an IP address's canonicalHostName as a guaranteed mirror name.
+    // Use known Radio Browser mirrors immediately. Avoid a separate
+    // /json/servers request on cold start before the first station can load.
     private val bootstrapServers = listOf(
         "de1.api.radio-browser.info",
         "nl1.api.radio-browser.info",
@@ -30,54 +28,9 @@ class RadioBrowserApi {
     )
 
     @Volatile
-    private var cachedServers: List<String>? = null
-    @Volatile
     private var preferredServer: String? = null
     private val responseCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private val cacheFreshMs = 5 * 60 * 1000L
-
-    private suspend fun discoverServers(): List<String> = coroutineScope {
-        cachedServers?.let { return@coroutineScope it }
-        val results = Channel<Result<List<String>>>(Channel.UNLIMITED)
-        val attempts = bootstrapServers.map { bootstrap ->
-            async(Dispatchers.IO) {
-                val result = runCatching {
-                    val request = Request.Builder()
-                        .url("https://$bootstrap/json/servers")
-                        .header("User-Agent", "RADIOVERSE/1.0")
-                        .build()
-                    client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw IOException("Mirror discovery failed (${response.code})")
-                        val array = JSONArray(response.body?.string().orEmpty())
-                        buildList {
-                            for (i in 0 until array.length()) {
-                                val name = array.getJSONObject(i).optString("name").lowercase()
-                                if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) add(name)
-                            }
-                        }
-                    }
-                }
-                results.send(result)
-            }
-        }
-
-        var discovered: List<String>? = null
-        for (index in attempts.indices) {
-            val result = results.receive()
-            if (result.isSuccess && result.getOrThrow().isNotEmpty()) {
-                discovered = result.getOrThrow()
-                break
-            }
-        }
-        attempts.forEach { it.cancel() }
-        results.close()
-
-        // Discovery is an optimization, not a dependency: the bootstrap mirrors
-        // remain usable if /json/servers is slow or temporarily unavailable.
-        val result = ((discovered ?: emptyList()) + bootstrapServers).distinct()
-        cachedServers = result
-        result
-    }
 
     private suspend fun getArray(path: String): JSONArray = coroutineScope {
         val now = System.currentTimeMillis()
@@ -86,8 +39,9 @@ class RadioBrowserApi {
             return@coroutineScope JSONArray(cached.second)
         }
 
-        val servers = discoverServers()
-        val ordered = (listOfNotNull(preferredServer) + servers.filterNot { it == preferredServer }).distinct()
+        // Try the last known fast mirror first; otherwise start with the
+        // original endpoint. Remaining mirrors are fallbacks in parallel.
+        val ordered = (listOfNotNull(preferredServer) + bootstrapServers.filterNot { it == preferredServer }).distinct()
         val results = Channel<Pair<String, Result<String>>>(Channel.UNLIMITED)
         val attempts = ordered.map { server ->
             async(Dispatchers.IO) {
@@ -98,7 +52,11 @@ class RadioBrowserApi {
                         .build()
                     client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                        response.body?.string() ?: throw IOException("Empty directory response")
+                        val body = response.body?.string() ?: throw IOException("Empty directory response")
+                        // Validate inside each mirror attempt so a malformed
+                        // HTTP 200 response cannot beat a healthy mirror.
+                        JSONArray(body)
+                        body
                     }
                 }
                 results.send(server to result)
