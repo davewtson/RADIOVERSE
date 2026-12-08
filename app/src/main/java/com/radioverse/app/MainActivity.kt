@@ -5,6 +5,7 @@ import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -318,6 +319,45 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showExitDialog by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            showExitDialog -> showExitDialog = false
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            playerExpanded -> playerExpanded = false
+            podcastsTab || favouriteTab || artistsTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
+                podcastsTab = false
+                favouriteTab = false
+                artistsTab = false
+                worldTourTab = false
+                recentTab = false
+                settingsTab = false
+                localRadioTab = false
+                artistRadioSearch = false
+                query = ""
+            }
+            else -> showExitDialog = true
+        }
+    }
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("Exit Radioverse?") },
+            text = { Text("Your radio or podcast will keep playing in the background.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitDialog = false
+                    (context as? ComponentActivity)?.finish()
+                }) { Text("EXIT", color = Neon) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) { Text("STAY", color = Neon) }
+            },
+            containerColor = CardBlue,
+            titleContentColor = Color.White,
+            textContentColor = Color.LightGray
+        )
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Neon, background = Midnight, surface = CardBlue)) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -1090,6 +1130,14 @@ private fun PodcastBrowser(
     var error by remember { mutableStateOf("") }
     var playingEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
     var showFavourites by remember { mutableStateOf(false) }
+    BackHandler(enabled = selectedShow != null || showFavourites) {
+        if (selectedShow != null) {
+            selectedShow = null
+            episodes = emptyList()
+        } else {
+            showFavourites = false
+        }
+    }
     var playbackPosition by remember { mutableStateOf(0L) }
     var playbackDuration by remember { mutableStateOf(0L) }
     var buffering by remember { mutableStateOf(false) }
