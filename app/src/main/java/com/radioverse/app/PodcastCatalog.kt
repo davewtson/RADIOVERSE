@@ -256,7 +256,7 @@ class PodcastCatalog(
                     val tag = parser.name.lowercase()
                     if (tag == "item" || tag == "entry") {
                         insideItem = false
-                        if (title.isNotBlank() && audio.startsWith("https://")) {
+                        if (title.isNotBlank() && (audio.startsWith("https://") || audio.startsWith("http://"))) {
                             val safeId = (guid.ifBlank { audio }).hashCode().toString()
                             episodes.add(
                                 PodcastEpisode(
