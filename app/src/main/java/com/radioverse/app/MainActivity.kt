@@ -103,9 +103,6 @@ private fun decodeStations(raw: String?): List<RadioStation> = try {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.getBooleanExtra("radioverse_open_podcasts", false) == true) {
-            getSharedPreferences("radioverse_podcasts", MODE_PRIVATE).edit().putBoolean("restore_podcasts_tab", true).apply()
-        }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
@@ -135,6 +132,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var takeMeTransitionStation by remember { mutableStateOf<RadioStation?>(null) }
     var takeMeLoading by remember { mutableStateOf(false) }
     var announceTakeMePlaying by remember { mutableStateOf(false) }
+    var activePodcastTitle by remember { mutableStateOf("") }
+    var activePodcastShow by remember { mutableStateOf("") }
+    var activePodcastArtwork by remember { mutableStateOf("") }
+    var activePodcast by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -154,6 +155,20 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             }
         }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
+        player.onMediaItemChanged = { item ->
+            val podcast = item?.mediaMetadata?.albumTitle?.toString().orEmpty().startsWith("Podcast", ignoreCase = true)
+            activePodcast = podcast
+            if (podcast) {
+                activePodcastTitle = item?.mediaMetadata?.title?.toString().orEmpty()
+                activePodcastShow = item?.mediaMetadata?.artist?.toString().orEmpty()
+                activePodcastArtwork = item?.mediaMetadata?.artworkUri?.toString().orEmpty()
+                podcastsTab = true
+                current = null
+            } else if (item != null) {
+                activePodcastTitle = ""; activePodcastShow = ""; activePodcastArtwork = ""
+                recentStations.firstOrNull { it.id == item.mediaId }?.let { current = it; podcastsTab = false }
+            } else activePodcast = false
+        }
         player.onPlaybackChanged = { playing ->
             isPlaying = playing
             if (playing && announceTakeMePlaying) {
@@ -847,6 +862,29 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Spacer(Modifier.height(5.dp))
                 }
+                }
+                if (activePodcast && activePodcastTitle.isNotBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 58.dp, max = 66.dp)
+                            .background(CardBlue, RoundedCornerShape(13.dp))
+                            .clickable { podcastsTab = true; playerExpanded = false }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(model = activePodcastArtwork, contentDescription = activePodcastShow, modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)))
+                        Spacer(Modifier.width(9.dp))
+                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(activePodcastShow, color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(activePodcastTitle, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text(if (isPlaying) "PODCAST PLAYING" else "PODCAST PAUSED", color = Color.LightGray, fontSize = 9.sp)
+                        }
+                        IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
+                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, contentDescription = if (isPlaying) "Pause podcast" else "Play podcast", tint = Neon, modifier = Modifier.size(29.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
                 }
                 if (playerExpanded) {
                     current?.let { station ->
