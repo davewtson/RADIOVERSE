@@ -2,16 +2,13 @@ package com.radioverse.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.net.URLEncoder
-import java.net.InetAddress
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
@@ -55,7 +52,7 @@ class RadioBrowserApi {
                         buildList {
                             for (i in 0 until array.length()) {
                                 val name = array.getJSONObject(i).optString("name").lowercase()
-                                if (name.matches(Regex("[a-z0-9-]+\\\\.api\\\\.radio-browser\\\\.info"))) add(name)
+                                if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) add(name)
                             }
                         }
                     }
