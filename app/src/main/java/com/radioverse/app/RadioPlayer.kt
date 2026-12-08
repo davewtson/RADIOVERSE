@@ -19,7 +19,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.LibraryResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import com.google.common.collect.ImmutableList
+import org.json.JSONArray
 import androidx.media3.session.SessionToken
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +44,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 @UnstableApi
-class RadioPlaybackService : MediaSessionService() {
+class RadioPlaybackService : MediaLibraryService() {
     companion object {
         @Volatile
         var trackInfoListener: ((String, String, String) -> Unit)? = null
@@ -52,7 +59,82 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     private lateinit var player: ExoPlayer
-    private lateinit var mediaSession: MediaSession
+    private lateinit var mediaSession: MediaLibrarySession
+    private val browserApi = RadioBrowserApi()
+    private val libraryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stationCache = java.util.concurrent.ConcurrentHashMap<String, RadioStation>()
+
+    private fun folder(id: String, title: String): MediaItem = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false).build())
+        .build()
+
+    private fun stationItem(station: RadioStation): MediaItem {
+        stationCache[station.id] = station
+        val metadata = MediaMetadata.Builder().setTitle(station.name).setArtist(station.country)
+            .setArtworkUri(station.favicon.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let(Uri::parse))
+            .setIsBrowsable(false).setIsPlayable(true).build()
+        return MediaItem.Builder().setMediaId(station.id).setUri(station.streamUrl).setMediaMetadata(metadata).build()
+    }
+
+    private fun savedStations(key: String): List<RadioStation> = try {
+        val raw = getSharedPreferences("radioverse_library", Context.MODE_PRIVATE).getString(key, "[]")
+        val array = JSONArray(raw ?: "[]")
+        buildList {
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                val urls = o.optJSONArray("streamUrls") ?: JSONArray().put(o.optString("streamUrl"))
+                val streams = (0 until urls.length()).map { urls.optString(it) }.filter { it.startsWith("http://") || it.startsWith("https://") }
+                val primary = streams.firstOrNull() ?: o.optString("streamUrl")
+                if (primary.startsWith("http://") || primary.startsWith("https://")) add(RadioStation(
+                    o.optString("id"), o.optString("name"), o.optString("country"), o.optString("tags"), primary,
+                    streams.ifEmpty { listOf(primary) }, o.optString("favicon"), o.optInt("bitrate"), o.optString("codec"),
+                    o.optBoolean("lastCheckOk"), o.optString("lastCheckTime"), null, null, null, o.optString("homepage")
+                ))
+            }
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private val libraryCallback = object : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: MediaLibraryService.LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder("root", "Radioverse"), params))
+
+        override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: MediaLibraryService.LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val future = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+            libraryScope.launch {
+                try {
+                    val items = when (parentId) {
+                        "root" -> listOf(folder("popular", "Popular Stations"), folder("ireland", "Irish Radio"), folder("favourites", "Favourites"), folder("recent", "Recently Played"))
+                        "popular" -> browserApi.load().map(::stationItem)
+                        "ireland" -> browserApi.loadByCountryCode("ie").map(::stationItem)
+                        "favourites" -> savedStations("favourites").map(::stationItem)
+                        "recent" -> savedStations("recent").map(::stationItem)
+                        else -> emptyList()
+                    }
+                    val from = (page * pageSize).coerceAtMost(items.size)
+                    val to = (from + pageSize).coerceAtMost(items.size)
+                    future.set(LibraryResult.ofItemList(items.subList(from, to), params))
+                } catch (_: Exception) {
+                    future.set(LibraryResult.ofItemList(emptyList(), params))
+                }
+            }
+            return future
+        }
+
+        override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> {
+            val item = stationCache[mediaId]?.let(::stationItem)
+            return if (item != null) Futures.immediateFuture(LibraryResult.ofItem(item, null))
+            else Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+        }
+
+        override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
+            val resolved = mediaItems.map { requested ->
+                if (requested.localConfiguration != null) requested
+                else stationCache[requested.mediaId]?.let { stationItem(it) } ?: requested
+            }
+            return Futures.immediateFuture(resolved)
+        }
+    }
     private val metadataScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val metadataHttp = OkHttpClient()
     private var metadataJob: Job? = null
