@@ -194,24 +194,15 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     // When Android's media notification opens the app, route to the screen
     // matching the media session's actual current item, not the last saved tab.
     LaunchedEffect(activeMediaItemId) {
-        if (activeMediaItemId != null) {
-            val podcastIsActive = activeMediaItemId.startsWith("episode:")
-            podcastsTab = podcastIsActive
-            if (podcastIsActive) {
-                settingsTab = false
-                localRadioTab = false
-                recentTab = false
-                favouriteTab = false
-                artistsTab = false
-                worldTourTab = false
-            } else {
-                settingsTab = false
-                localRadioTab = false
-                recentTab = false
-                favouriteTab = false
-                artistsTab = false
-                worldTourTab = false
-            }
+        val mediaId = activeMediaItemId
+        if (mediaId != null) {
+            podcastsTab = mediaId.startsWith("episode:")
+            settingsTab = false
+            localRadioTab = false
+            recentTab = false
+            favouriteTab = false
+            artistsTab = false
+            worldTourTab = false
         }
     }
     var localCity by remember { mutableStateOf("") }
