@@ -7,24 +7,39 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.net.URLEncoder
+import java.net.InetAddress
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class RadioBrowserApi {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(7, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    private val servers = listOf(
+    // Discover mirrors as recommended by Radio Browser; known hosts are fallback only.
+    private val fallbackServers = listOf(
         "de1.api.radio-browser.info",
         "nl1.api.radio-browser.info",
         "at1.api.radio-browser.info"
     )
 
+    private fun discoverServers(): List<String> {
+        val discovered = runCatching {
+            InetAddress.getAllByName("all.api.radio-browser.info")
+                .mapNotNull { address ->
+                    address.canonicalHostName.lowercase()
+                        .takeIf { it.endsWith(".api.radio-browser.info") && it != "all.api.radio-browser.info" }
+                }
+                .distinct()
+        }.getOrDefault(emptyList())
+        return (discovered + fallbackServers).distinct().shuffled()
+    }
+
     private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
         var lastFailure: Exception? = null
+        val servers = discoverServers()
         for ((index, server) in servers.withIndex()) {
             try {
                 val request = Request.Builder()
