@@ -1179,6 +1179,28 @@ private fun PodcastBrowser(
     val activePlayingEpisode = playingEpisode?.takeIf {
         currentMediaItemId?.startsWith("episode:") == true && it.id == currentMediaItemId
     }
+    BackHandler(enabled = selectedShow == null && activePlayingEpisode != null && !showFavourites) {
+        val savedShowJson = prefs.getString("last_playing_show", null)
+        if (!savedShowJson.isNullOrBlank()) {
+            runCatching {
+                val s = JSONObject(savedShowJson)
+                PodcastShow(s.getString("id"), s.getString("title"), s.getString("publisher"), s.getString("artworkUrl"), s.getString("feedUrl"), s.getString("country"))
+            }.getOrNull()?.let { show ->
+                selectedShow = show
+                loading = true
+                error = ""
+                scope.launch {
+                    try {
+                        episodes = catalog.loadEpisodes(show)
+                    } catch (e: Exception) {
+                        episodes = emptyList()
+                        error = e.message ?: "Episodes could not be loaded"
+                    }
+                    loading = false
+                }
+            }
+        }
+    }
     LaunchedEffect(activePlayingEpisode?.id) {
         while (activePlayingEpisode != null) {
             playbackPosition = player.currentPositionMs.coerceAtLeast(0L)
