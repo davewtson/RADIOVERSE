@@ -191,20 +191,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var localRadioTab by remember { mutableStateOf(false) }
     val podcastPrefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
     var podcastsTab by remember { mutableStateOf(podcastPrefs.getBoolean("restore_podcasts_tab", false)) }
-    // When Android's media notification opens the app, route to the screen
-    // matching the media session's actual current item, not the last saved tab.
-    LaunchedEffect(activeMediaItemId) {
-        val mediaId = activeMediaItemId
-        if (mediaId != null) {
-            podcastsTab = mediaId.startsWith("episode:")
-            settingsTab = false
-            localRadioTab = false
-            recentTab = false
-            favouriteTab = false
-            artistsTab = false
-            worldTourTab = false
-        }
-    }
     var localCity by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
@@ -339,14 +325,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     }
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
-                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
-                    NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
+                    NavigationDrawerItem(label = { Text("Explore") }, selected = !podcastsTab && !favouriteTab && !worldTourTab && !artistsTab && !localRadioTab && !recentTab && !settingsTab, onClick = { podcastsTab = false; favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { podcastsTab = false; artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
                     NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
-                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
-                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
-                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
-                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
-                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
+                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { podcastsTab = false; artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { podcastsTab = false; artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { podcastsTab = false; artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
+                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { podcastsTab = false; artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
                 }
             }
         ) {
