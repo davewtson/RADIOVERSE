@@ -613,7 +613,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 ),
                                 border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
                                     enabled = true,
-                                    selected = false,
                                     borderColor = Neon.copy(alpha = 0.35f)
                                 )
                             )
@@ -767,7 +766,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 ),
                                 border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
                                     enabled = true,
-                                    selected = false,
                                     borderColor = Neon.copy(alpha = 0.35f)
                                 )
                             )
