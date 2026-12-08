@@ -41,31 +41,44 @@ class RadioBrowserApi {
 
     private suspend fun discoverServers(): List<String> {
         cachedServers?.let { return it }
-        val discovered = coroutineScope {
-            val attempts = bootstrapServers.map { bootstrap ->
-                async(Dispatchers.IO) {
-                    runCatching {
-                        val request = Request.Builder()
-                            .url("https://$bootstrap/json/servers")
-                            .header("User-Agent", "RADIOVERSE/1.0")
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) throw IOException("Mirror discovery failed (${response.code})")
-                            val array = JSONArray(response.body?.string().orEmpty())
-                            buildList {
-                                for (i in 0 until array.length()) {
-                                    val name = array.getJSONObject(i).optString("name").lowercase()
-                                    if (name.matches(Regex("[a-z0-9-]+\\.api\\.radio-browser\\.info"))) add(name)
-                                }
+        val results = Channel<Result<List<String>>>(Channel.UNLIMITED)
+        val attempts = bootstrapServers.map { bootstrap ->
+            async(Dispatchers.IO) {
+                val result = runCatching {
+                    val request = Request.Builder()
+                        .url("https://$bootstrap/json/servers")
+                        .header("User-Agent", "RADIOVERSE/1.0")
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("Mirror discovery failed (${response.code})")
+                        val array = JSONArray(response.body?.string().orEmpty())
+                        buildList {
+                            for (i in 0 until array.length()) {
+                                val name = array.getJSONObject(i).optString("name").lowercase()
+                                if (name.matches(Regex("[a-z0-9-]+\\\\.api\\\\.radio-browser\\\\.info"))) add(name)
                             }
                         }
                     }
                 }
+                results.send(result)
             }
-            val results = attempts.awaitAll()
-            results.firstOrNull { it.isSuccess }?.getOrNull().orEmpty()
         }
-        val result = (discovered.distinct() + bootstrapServers).distinct()
+
+        var discovered: List<String>? = null
+        repeat(attempts.size) {
+            val result = results.receive()
+            if (result.isSuccess && !result.getOrThrow().isEmpty()) {
+                discovered = result.getOrThrow()
+                attempts.forEach { it.cancel() }
+                return@repeat
+            }
+        }
+        attempts.forEach { it.cancel() }
+        results.close()
+
+        // Discovery is an optimization, not a dependency: the bootstrap mirrors
+        // remain usable if /json/servers is slow or temporarily unavailable.
+        val result = ((discovered ?: emptyList()) + bootstrapServers).distinct()
         cachedServers = result
         return result
     }
