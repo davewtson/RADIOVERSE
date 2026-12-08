@@ -2,23 +2,45 @@ package com.radioverse.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.net.URLEncoder
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 class RadioBrowserApi {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val servers = listOf(
+        "de1.api.radio-browser.info",
+        "nl1.api.radio-browser.info",
+        "at1.api.radio-browser.info"
+    )
 
     private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url("https://de1.api.radio-browser.info/json/$path")
-            .header("User-Agent", "RADIOVERSE/1.0")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Radio directory unavailable (${response.code})")
-            JSONArray(response.body?.string().orEmpty())
+        var lastFailure: Exception? = null
+        for ((index, server) in servers.withIndex()) {
+            try {
+                val request = Request.Builder()
+                    .url("https://" + server + "/json/" + path)
+                    .header("User-Agent", "RADIOVERSE/1.0")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("Radio directory unavailable (" + response.code + ")")
+                    return@withContext JSONArray(response.body?.string().orEmpty())
+                }
+            } catch (e: Exception) {
+                lastFailure = e
+                if (index < servers.lastIndex) delay(350L * (index + 1))
+            }
         }
+        throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
     }
 
     private fun stationsFrom(array: JSONArray): List<RadioStation> = buildList {
