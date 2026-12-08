@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -13,6 +14,7 @@ import java.net.URLEncoder
 import java.net.InetAddress
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 class RadioBrowserApi {
     private val client = OkHttpClient.Builder()
@@ -34,6 +36,8 @@ class RadioBrowserApi {
     private var cachedServers: List<String>? = null
     @Volatile
     private var preferredServer: String? = null
+    private val responseCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val cacheFreshMs = 5 * 60 * 1000L
 
     private suspend fun discoverServers(): List<String> {
         cachedServers?.let { return it }
@@ -67,29 +71,49 @@ class RadioBrowserApi {
     }
 
     private suspend fun getArray(path: String): JSONArray = coroutineScope {
+        val now = System.currentTimeMillis()
+        val cached = responseCache[path]
+        if (cached != null && now - cached.first < cacheFreshMs) {
+            return@coroutineScope JSONArray(cached.second)
+        }
+
         val servers = discoverServers()
-        val ordered = listOfNotNull(preferredServer) + servers.filterNot { it == preferredServer }
+        val ordered = (listOfNotNull(preferredServer) + servers.filterNot { it == preferredServer }).distinct()
+        val results = Channel<Pair<String, Result<String>>>(Channel.UNLIMITED)
         val attempts = ordered.map { server ->
             async(Dispatchers.IO) {
-                server to runCatching {
+                val result = runCatching {
                     val request = Request.Builder()
                         .url("https://$server/json/$path")
                         .header("User-Agent", "RADIOVERSE/1.0")
                         .build()
                     client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw IOException("HTTP \${response.code}")
-                        JSONArray(response.body?.string().orEmpty())
+                        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                        response.body?.string() ?: throw IOException("Empty directory response")
                     }
                 }
+                results.send(server to result)
             }
         }
-        val results = attempts.awaitAll()
-        val success = results.firstOrNull { it.second.isSuccess }
-        if (success != null) {
-            preferredServer = success.first
-            return@coroutineScope success.second.getOrThrow()
+
+        var lastFailure: Throwable? = null
+        repeat(attempts.size) {
+            val (server, result) = results.receive()
+            if (result.isSuccess) {
+                val body = result.getOrThrow()
+                preferredServer = server
+                responseCache[path] = System.currentTimeMillis() to body
+                attempts.forEach { it.cancel() }
+                results.close()
+                return@coroutineScope JSONArray(body)
+            }
+            lastFailure = result.exceptionOrNull()
         }
-        val lastFailure = results.lastOrNull()?.second?.exceptionOrNull()
+        results.close()
+
+        // If every mirror is unavailable, use this exact query's stale result
+        // rather than showing an unrelated station list or a blank directory.
+        if (cached != null) return@coroutineScope JSONArray(cached.second)
         throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
     }
 
