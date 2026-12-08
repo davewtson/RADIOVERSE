@@ -1035,10 +1035,20 @@ private fun PodcastBrowser(player: RadioPlayer, isPlaying: Boolean, context: and
                 loading = true
                 episodes = catalog.loadEpisodes(restoredShow)
                 loading = false
-            } else loadShows()
-        } catch (_: Exception) {
+            } else {
+                featured = "categories"
+                selectedShow = null
+                episodes = emptyList()
+                showFavourites = false
+                loading = true
+                error = ""
+                shows = catalog.findShows(country, category)
+                loading = false
+            }
+        } catch (e: Exception) {
             loading = false
-            loadShows()
+            error = e.message ?: "Podcasts could not be loaded"
+            shows = emptyList()
         }
     }
     LaunchedEffect(playingEpisode?.id) {
