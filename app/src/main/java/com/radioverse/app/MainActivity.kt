@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import java.time.LocalDate
 
 private val Midnight = Color(0xFF071426)
@@ -206,12 +207,15 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
     var countries by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    val genreCache = remember { mutableMapOf<String, List<RadioStation>>() }
+    var stationLoadJob by remember { mutableStateOf<Job?>(null) }
     var selectedCountry by remember { mutableStateOf<String?>(null) }
     var randomDestination by remember { mutableStateOf<String?>(null) }
     var randomStationName by remember { mutableStateOf<String?>(null) }
 
     fun runLoad(block: suspend () -> List<RadioStation>) {
-        scope.launch {
+        stationLoadJob?.cancel()
+        stationLoadJob = scope.launch {
             loading = stations.isEmpty()
             error = null
             try {
@@ -309,7 +313,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         browseMode = "Genre"
         selectedGenre = genre
         selectedCountry = null
-        runLoad { api.loadByTag(genre) }
+        val cached = genreCache[genre.lowercase()]
+        if (cached != null) {
+            stationLoadJob?.cancel()
+            stations = cached
+            loading = false
+            error = null
+            return
+        }
+        runLoad {
+            api.loadByTag(genre).also { result ->
+                if (result.isNotEmpty()) genreCache[genre.lowercase()] = result
+            }
+        }
     }
 
     fun chooseCountry(country: String) {
@@ -1261,40 +1277,7 @@ private fun PodcastBrowser(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); TextButton(onClick = {
-            selectedShow = null
-            episodes = emptyList()
-            showFavourites = true
-            // Refresh from disk before rendering Saved, so the database always wins over stale UI state.
-            val databaseShows = runCatching { savedStore.all() }.getOrDefault(emptyList())
-            val preferenceShows = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().mapNotNull { raw ->
-                runCatching {
-                    JSONObject(raw).let { o -> PodcastShow(
-                        o.getString("id"), o.getString("title"), o.getString("publisher"),
-                        o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
-                    ) }
-                }.getOrNull()
-            }
-            savedShows = (databaseShows + preferenceShows).distinctBy { it.id }
-            runCatching { savedStore.replaceAll(savedShows) }
-            favourites = favourites + savedShows.map { it.id }.toSet()
-            val missingIds = favourites - savedShows.map { it.id }.toSet()
-            if (missingIds.isNotEmpty()) {
-                loading = true
-                scope.launch {
-                    try {
-                        val recovered = catalog.lookupShows(missingIds)
-                        val merged = (savedShows + recovered).distinctBy { it.id }
-                        savedShows = merged
-                        savedStore.replaceAll(merged)
-                        favourites = merged.map { it.id }.toSet()
-                        prefs.edit().putStringSet("favourite_shows", favourites).apply()
-                    } catch (e: Exception) {
-                        error = "Couldn't reload saved podcasts. Check your connection and try again."
-                    } finally { loading = false }
-                }
-            }
-        }) { Icon(Icons.Default.Favorite, null, tint = Neon); Text("SAVED", color = Neon) }; if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
         Text("English-language podcasts", color = Color.LightGray, fontSize = 12.sp); Spacer(Modifier.height(8.dp))
         if (selectedShow == null && !showFavourites) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1332,38 +1315,7 @@ private fun PodcastBrowser(
                     }
                     player.playPodcast(episode)
                 }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) { if (activePlayingEpisode?.id == episode.id && isPlaying) LiveWaveform(isPlaying = true, modifier = Modifier.size(28.dp)) else Icon(Icons.Default.PlayCircleFilled, null, tint = Neon, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { if (activePlayingEpisode?.id == episode.id && isPlaying) Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(episode.title, color = if (activePlayingEpisode?.id == episode.id && isPlaying) Neon else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(listOf(episode.published, episode.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { episode.showTitle }, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (episodes.isEmpty()) item { Text("No playable episodes were found in this feed.", color = Color.LightGray, fontSize = 12.sp) } }
-        else { val displayed = if (showFavourites) savedShows else shows; LazyColumn(state = showsListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; IconButton(onClick = {
-                    // Determine the toggle from the actual saved records, not the legacy ID set.
-                    // Old IDs without a full record must not make a show look saved or block saving it.
-                    val removing = savedShows.any { it.id == show.id }
-                    val records = if (removing) savedShows.filterNot { it.id == show.id } else (savedShows + show).distinctBy { it.id }
-                    try {
-                        if (removing) savedStore.remove(show.id) else savedStore.save(show)
-                        val verified = savedStore.all()
-                        if (verified.any { it.id == show.id } == removing) {
-                            throw IllegalStateException("The saved podcast could not be verified on this device.")
-                        }
-                        savedShows = verified
-                        favourites = verified.map { it.id }.toSet()
-                        val savedRecords = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().toMutableSet()
-                        savedRecords.removeAll { raw -> runCatching { JSONObject(raw).optString("id") == show.id }.getOrDefault(false) }
-                        if (!removing) {
-                            savedRecords.add(JSONObject().apply {
-                                put("id", show.id); put("title", show.title); put("publisher", show.publisher)
-                                put("artworkUrl", show.artworkUrl); put("feedUrl", show.feedUrl); put("country", show.country)
-                            }.toString())
-                        }
-                        prefs.edit()
-                            .putStringSet("favourite_shows", favourites)
-                            .putStringSet("favourite_show_records", savedRecords)
-                            .commit()
-                        Toast.makeText(context, if (removing) "Podcast removed from Saved" else "Podcast saved", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        savedShows = savedStore.all()
-                        favourites = savedShows.map { it.id }.toSet()
-                        Toast.makeText(context, e.message ?: "Couldn't save podcast", Toast.LENGTH_LONG).show()
-                    }
-                }) { Icon(if (show.id in favourites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Save podcast", tint = Neon) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
+        else { val displayed = if (showFavourites) savedShows else shows; LazyColumn(state = showsListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
         activePlayingEpisode?.let { episode ->
             Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)))
@@ -1376,17 +1328,6 @@ private fun PodcastBrowser(
                         LinearProgressIndicator(progress = (playbackPosition.toFloat() / playbackDuration.toFloat()).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().height(3.dp), color = Neon, trackColor = Color(0xFF36516D))
                         Text(formatPodcastTime(playbackPosition) + " / " + formatPodcastTime(playbackDuration), color = Color.LightGray, fontSize = 9.sp)
                     } else Text(if (isPlaying) "PODCAST PLAYING" else "PODCAST PAUSED", color = Color.LightGray, fontSize = 9.sp)
-                }
-                IconButton(onClick = {
-                    val saved = favouriteEpisodeRecords.toMutableSet()
-                    val record = JSONObject().apply { put("id", episode.id); put("showId", episode.showId); put("showTitle", episode.showTitle); put("title", episode.title); put("description", episode.description); put("audioUrl", episode.audioUrl); put("artworkUrl", episode.artworkUrl); put("published", episode.published); put("duration", episode.duration); put("country", episode.country) }.toString()
-                    val existing = saved.firstOrNull { runCatching { JSONObject(it).optString("id") == episode.id }.getOrDefault(false) }
-                    if (existing != null) saved.remove(existing) else saved.add(record)
-                    favouriteEpisodeRecords = saved
-                    prefs.edit().putStringSet("favourite_episodes", saved).apply()
-                }, modifier = Modifier.size(36.dp)) {
-                    val saved = favouriteEpisodes.any { it.id == episode.id }
-                    Icon(if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = if (saved) "Remove favourite episode" else "Favourite this episode", tint = Neon, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
                     Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, contentDescription = if (isPlaying) "Pause podcast" else "Play podcast", tint = Neon, modifier = Modifier.size(28.dp))
