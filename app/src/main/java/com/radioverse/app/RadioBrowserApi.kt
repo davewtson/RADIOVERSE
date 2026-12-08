@@ -5,8 +5,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.selects.onAwait
+import kotlinx.coroutines.awaitAll
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -59,17 +58,8 @@ class RadioBrowserApi {
                     }
                 }
             }
-            val pending = attempts.toMutableList()
-            var found = emptyList<String>()
-            while (pending.isNotEmpty() && found.isEmpty()) {
-                val (finished, result) = select<Pair<kotlinx.coroutines.Deferred<Result<List<String>>>, Result<List<String>>>> {
-                    pending.forEach { task -> task.onAwait { task to it } }
-                }
-                pending.remove(finished)
-                found = result.getOrNull().orEmpty()
-            }
-            attempts.forEach { it.cancel() }
-            found
+            val results = attempts.awaitAll()
+            val found = results.firstOrNull { it.isSuccess }?.getOrNull().orEmpty()
         }
         val result = (discovered.distinct() + bootstrapServers).distinct()
         cachedServers = result
@@ -93,21 +83,13 @@ class RadioBrowserApi {
                 }
             }
         }
-        val pending = attempts.toMutableList()
-        var lastFailure: Throwable? = null
-        while (pending.isNotEmpty()) {
-            val (finished, result) = select<Pair<kotlinx.coroutines.Deferred<Pair<String, Result<JSONArray>>>, Pair<String, Result<JSONArray>>>> {
-                pending.forEach { task -> task.onAwait { task to it } }
-            }
-            pending.remove(finished)
-            val (server, response) = result
-            if (response.isSuccess) {
-                preferredServer = server
-                attempts.filterNot { it === finished }.forEach { it.cancel() }
-                return@coroutineScope response.getOrThrow()
-            }
-            lastFailure = response.exceptionOrNull()
+        val results = attempts.awaitAll()
+        val success = results.firstOrNull { it.second.isSuccess }
+        if (success != null) {
+            preferredServer = success.first
+            return@coroutineScope success.second.getOrThrow()
         }
+        val lastFailure = results.lastOrNull()?.second?.exceptionOrNull()
         throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
     }
 
