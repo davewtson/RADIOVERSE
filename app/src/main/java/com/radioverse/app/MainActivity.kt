@@ -110,7 +110,16 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
         val player = RadioPlayer(this)
-        setContent { RadioverseScreen(RadioBrowserApi(), player) }
+        setContent {
+            val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides currentDensity.copy(
+                    fontScale = currentDensity.fontScale * 0.96f
+                )
+            ) {
+                RadioverseScreen(RadioBrowserApi(), player)
+            }
+        }
     }
 }
 
@@ -414,7 +423,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !podcastsTab && !favouriteTab && !worldTourTab && !artistsTab && !localRadioTab && !recentTab && !settingsTab, onClick = { podcastsTab = false; favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
                     NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
                     NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { podcastsTab = false; artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
-                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
                     NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { podcastsTab = false; artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
                     NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { podcastsTab = false; artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
                     NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { podcastsTab = false; artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
@@ -523,46 +532,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Search countries or stations") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                val term = query.trim()
-                                val match = countries.firstOrNull { it.equals(term, ignoreCase = true) }
-                                    ?: countries.firstOrNull { it.startsWith(term, ignoreCase = true) }
-                                if (term.isNotBlank() && match != null) chooseCountry(match)
-                                else if (term.isNotBlank()) refresh(term)
-                            }) { Icon(Icons.Default.ArrowForward, "Search world tour") }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Neon,
-                            unfocusedBorderColor = CardBlue,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Spacer(Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Find a country") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Neon,
-                            unfocusedBorderColor = CardBlue,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        )
-                    )
-                    Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = {
                             if (!takeMeLoading) {
@@ -626,7 +595,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(countries.filter { it.contains(query, ignoreCase = true) }) { country ->
+                        items(countries) { country ->
                             AssistChip(
                                 onClick = { chooseCountry(country) },
                                 label = { Text(country) },
