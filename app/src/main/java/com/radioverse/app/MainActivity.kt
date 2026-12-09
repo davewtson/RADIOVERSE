@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val currentDensity = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides currentDensity.copy(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = currentDensity.density,
                     fontScale = currentDensity.fontScale * 0.96f
                 )
             ) {
