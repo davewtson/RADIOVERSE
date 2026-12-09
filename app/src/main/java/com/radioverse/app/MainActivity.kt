@@ -532,6 +532,30 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Search countries or stations") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val term = query.trim()
+                                val match = countries.firstOrNull { it.equals(term, ignoreCase = true) }
+                                    ?: countries.firstOrNull { it.startsWith(term, ignoreCase = true) }
+                                if (term.isNotBlank() && match != null) chooseCountry(match)
+                                else if (term.isNotBlank()) refresh(term)
+                            }) { Icon(Icons.Default.ArrowForward, "Search world tour") }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Neon,
+                            unfocusedBorderColor = CardBlue,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = {
                             if (!takeMeLoading) {
