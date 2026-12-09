@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
                     density = currentDensity.density,
-                    fontScale = currentDensity.fontScale * 0.96f
+                    fontScale = currentDensity.fontScale * 0.9216f
                 )
             ) {
                 RadioverseScreen(RadioBrowserApi(), player)
@@ -692,17 +692,17 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 } else if (!settingsTab) {
                     OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = if (localRadioTab) localCity else query,
+                    onValueChange = { if (localRadioTab) localCity = it else query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text(if (artistsTab) "Enter an artist name" else "Search stations") },
+                    placeholder = { Text(if (localRadioTab) "Enter town or city" else if (artistsTab) "Enter an artist name" else "Search stations") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
-                        Row {
-                            IconButton(onClick = { refresh(query) }) {
-                                Icon(Icons.Default.ArrowForward, "Search stations")
-                            }
+                        IconButton(onClick = {
+                            if (localRadioTab) searchLocalCity(localCity) else refresh(query)
+                        }) {
+                            Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else "Search stations")
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
@@ -719,7 +719,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Button(onClick = { startLocalRadio() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)) {
                         Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(8.dp)); Text("FIND STATIONS NEAR ME", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedTextField(value = localCity, onValueChange = { localCity = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Or enter a town or city") }, trailingIcon = { IconButton(onClick = { searchLocalCity(localCity) }) { Icon(Icons.Default.Search, "Search location") } })
+
                 }
                 if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab) {
                 Spacer(Modifier.height(6.dp))
