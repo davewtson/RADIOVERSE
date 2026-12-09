@@ -212,7 +212,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var genreGroup by remember { mutableStateOf("Music") }
     val today = LocalDate.now()
     val christmasCategoryActive = today.year >= 2027 && (today.monthValue == 12 || (today.monthValue == 1 && today.dayOfMonth == 1))
-    val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
+    val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "60s", "70s", "80s", "90s", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Classical", "Folk", "R&B", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
     val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
     val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
     val countries = listOf("Ireland", "USA", "United Kingdom", "Canada", "France", "Germany", "Spain", "Australia", "New Zealand")
