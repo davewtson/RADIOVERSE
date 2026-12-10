@@ -272,9 +272,38 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         selectedCountry = null
         browseMode = "Local"
         runLoad {
-            val nearby = api.loadNearby(latitude, longitude, 50)
+            val nearby = api.loadNearby(latitude, longitude, 50).toMutableList()
+
+            // Dublin City FM is a verified Dublin local station, but it can be
+            // absent from Radio Browser's geo-tagged results. Add its official
+            // stream to Local Radio only when the listener is within 50 km.
+            val dublinCityFmDistance = FloatArray(1)
+            Location.distanceBetween(
+                latitude, longitude, 53.3498, -6.2786, dublinCityFmDistance
+            )
+            if (dublinCityFmDistance[0] <= 50_000f &&
+                nearby.none { it.name.contains("Dublin City FM", ignoreCase = true) }
+            ) {
+                nearby.add(
+                    RadioStation(
+                        id = "dublin-city-fm",
+                        name = "Dublin City FM",
+                        country = "Ireland",
+                        tags = "local, community, talk, music, news",
+                        streamUrl = "https://listen-dublincity.sharp-stream.com/dublin_city.mp3",
+                        streamUrls = listOf("https://listen-dublincity.sharp-stream.com/dublin_city.mp3"),
+                        bitrate = 128,
+                        codec = "MP3",
+                        geoLat = 53.3498,
+                        geoLong = -6.2786,
+                        geoDistanceMeters = dublinCityFmDistance[0].toDouble(),
+                        homepage = "https://dublincityfm.ie/"
+                    )
+                )
+            }
+
             localMessage = if (nearby.isEmpty()) "No stations with mapped locations found within 50 km. Try a town or city search." else nearby.size.toString() + " nearby stations found around " + label + "."
-            nearby
+            nearby.sortedBy { it.geoDistanceMeters ?: Double.MAX_VALUE }
         }
     }
 
