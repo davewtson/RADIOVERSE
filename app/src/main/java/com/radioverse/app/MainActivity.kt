@@ -912,6 +912,17 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             contentPadding = PaddingValues(vertical = 5.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            if (visible.isEmpty()) {
+                                item {
+                                    Text(
+                                        if (artistsTab && selectedArtistName != null) "No dedicated live streams were found for $selectedArtistName. Try another artist."
+                                        else if (artistsTab) "No artists match that search."
+                                        else "No stations found.",
+                                        color = Color.LightGray, fontSize = 13.sp,
+                                        modifier = Modifier.fillMaxWidth().padding(18.dp)
+                                    )
+                                }
+                            }
                             items(visible, key = { it.id }) { station ->
                                 Row(
                                     Modifier.fillMaxWidth()
