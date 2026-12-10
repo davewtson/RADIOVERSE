@@ -55,6 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -64,6 +68,13 @@ import java.time.LocalDate
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
+
+private val openMusicStations = listOf(
+    RadioStation("trustfm-ambient", "TrustFm Radio 1 • Ambient", "Greece", "Creative Commons • Ambient", "https://radio1.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-electronic", "TrustFm Radio 2 • Electronic", "Greece", "Creative Commons • Electronic", "https://radio2.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-happy", "TrustFm Radio 3 • Happy", "Greece", "Creative Commons • Happy", "https://radio3.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", bitrate = 96, codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-dance", "TrustFm Radio 4 • Dance", "Greece", "Creative Commons • Dance", "https://radio4.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/")
+)
 
 private fun stationArtworkUrl(station: RadioStation): String {
     val supplied = station.favicon.trim()
@@ -130,11 +141,14 @@ class MainActivity : ComponentActivity() {
 fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val passportPrefs = remember { context.getSharedPreferences("radioverse_passport", android.content.Context.MODE_PRIVATE) }
     var visitedCountries by remember { mutableStateOf(passportPrefs.getStringSet("visited", emptySet())?.toSet() ?: emptySet()) }
     var passportExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var artistRadioSearch by remember { mutableStateOf(false) }
+    var openMusicTab by remember { mutableStateOf(false) }
+    var openMusicQuery by remember { mutableStateOf("") }
     var stations by remember { mutableStateOf(decodeStations(context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE).getString("popular_cache", null))) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
@@ -406,7 +420,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             showExitDialog -> showExitDialog = false
             drawerState.isOpen -> scope.launch { drawerState.close() }
             playerExpanded -> playerExpanded = false
-            podcastsTab || favouriteTab || artistsTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
+            podcastsTab || favouriteTab || artistsTab || openMusicTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
                 podcastsTab = false
                 favouriteTab = false
                 artistsTab = false
@@ -452,6 +466,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !podcastsTab && !favouriteTab && !worldTourTab && !artistsTab && !localRadioTab && !recentTab && !settingsTab, onClick = { podcastsTab = false; favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("Open Music Radio") }, selected = openMusicTab, onClick = { podcastsTab = false; openMusicTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; openMusicQuery = ""; stations = openMusicStations; loading = false; error = null; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
                     NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
                     NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { podcastsTab = false; artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
                     NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
@@ -556,6 +571,12 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
                 Spacer(Modifier.height(7.dp))
+                if (openMusicTab) {
+                    Text("OPEN MUSIC RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Creative Commons and public-domain music streams.", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Track licensing is described by the station provider; conditions may apply.", color = Color.LightGray, fontSize = 10.sp)
+                    Spacer(Modifier.height(6.dp))
+                }
                 if (artistsTab) {
                     Text("ARTIST RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Text("Find stations dedicated to your favourite artists.", color = Color.LightGray, fontSize = 12.sp)
@@ -722,19 +743,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 } else if (!settingsTab) {
                     OutlinedTextField(
-                    value = if (localRadioTab) localCity else query,
-                    onValueChange = { if (localRadioTab) localCity = it else query = it },
+                    value = when { localRadioTab -> localCity; openMusicTab -> openMusicQuery; else -> query },
+                    onValueChange = { value -> when { localRadioTab -> localCity = value; openMusicTab -> openMusicQuery = value; else -> query = value } },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text(if (localRadioTab) "Enter town or city" else if (artistsTab) "Enter an artist name" else "Search stations") },
+                    placeholder = { Text(when { localRadioTab -> "Enter town or city"; openMusicTab -> "Search open music stations"; artistsTab -> "Enter an artist name"; else -> "Search stations" }) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         IconButton(onClick = {
-                            if (localRadioTab) searchLocalCity(localCity) else refresh(query)
+                            if (localRadioTab) searchLocalCity(localCity) else if (openMusicTab) Unit else refresh(query)
                         }) {
                             Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else "Search stations")
                         }
                     },
+                    keyboardOptions = KeyboardOptions(imeAction = if (openMusicTab || artistsTab || localRadioTab) ImeAction.Search else ImeAction.Done),
+                    keyboardActions = KeyboardActions(onSearch = { if (localRadioTab) searchLocalCity(localCity) else if (openMusicTab) keyboardController?.hide() else refresh(query) }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Neon,
                         unfocusedBorderColor = CardBlue,
@@ -751,7 +774,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
 
                 }
-                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab) {
+                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab && !openMusicTab) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Popular", "Genre", "Country", "Local Stations").forEach { mode ->
@@ -824,6 +847,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
+                        openMusicTab -> "FREE-LICENSED MUSIC STREAMS"
                         artistsTab -> if (artistRadioSearch) "ARTIST RADIO MATCHES" else "SEARCH FOR AN ARTIST"
                         localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
@@ -849,6 +873,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     else -> {
                         val visible = (when {
+                            openMusicTab -> openMusicStations.filter { openMusicQuery.isBlank() || it.name.contains(openMusicQuery, ignoreCase = true) || it.tags.contains(openMusicQuery, ignoreCase = true) }
                             favouriteTab -> favouriteStations
                             recentTab -> recentStations
                             else -> stations
