@@ -399,7 +399,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     }
                     if (!body.isNullOrBlank() && irishPlaylistSlug(player.currentMediaItem) == slug) {
                         val visibleText = Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString()
-                            .replace('\\r', '\\n')
+                            .replace('\r', '\n')
                         val match = liveTrackPattern.find(visibleText)
                         val track = match?.groupValues?.getOrNull(1)?.trim().orEmpty()
                         val separator = track.indexOf(" - ")
@@ -410,7 +410,7 @@ class RadioPlaybackService : MediaLibraryService() {
                                 val fingerprint = "$artist|$title"
                                 if (fingerprint != lastOnicTrack) {
                                     lastOnicTrack = fingerprint
-                                    val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                    val year = Regex("""\b(?:19|20)\d{2}\b""")
                                         .find("$artist $title")?.value.orEmpty()
                                     publishTrackMetadata(artist, title, year)
                                 }
