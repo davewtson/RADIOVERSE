@@ -381,7 +381,7 @@ class RadioPlaybackService : MediaLibraryService() {
         onicMetadataJob?.cancel()
         onicMetadataJob = metadataScope.launch {
             val liveTrackPattern = Regex(
-                """LIVE\\s*[-–]\\s*\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}\\s*[-–]\\s*(.+?)(?:\\n|$)""",
+                """LIVE\s*[-–]\s*\d{2}\.\d{2}\s+\d{2}:\d{2}\s*[-–]\s*(.+?)(?:\n|$)""",
                 RegexOption.IGNORE_CASE
             )
             while (isActive && player.isPlaying && irishPlaylistSlug(player.currentMediaItem) == slug) {
