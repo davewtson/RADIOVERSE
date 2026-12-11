@@ -11,7 +11,7 @@ android {
    keyPassword = System.getenv("RADIOVERSE_KEY_PASSWORD")
   }
  }
- buildTypes { getByName("debug") { signingConfig = signingConfigs.getByName("radioverse") } }
+ buildTypes { getByName("debug") { applicationIdSuffix = ".aatest"; signingConfig = signingConfigs.getByName("radioverse") } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
  buildFeatures { compose = true }

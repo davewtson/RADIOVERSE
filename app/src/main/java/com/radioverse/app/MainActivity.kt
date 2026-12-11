@@ -5,6 +5,7 @@ import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -35,6 +37,7 @@ import org.json.JSONObject
 import android.content.Intent
 import android.widget.Toast
 import android.location.Geocoder
+import android.location.Location
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,14 +55,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import java.time.LocalDate
 
 private val Midnight = Color(0xFF071426)
 private val CardBlue = Color(0xFF10243D)
 private val Neon = Color(0xFF24B8FF)
+
+private val openMusicStations = listOf(
+    RadioStation("trustfm-ambient", "TrustFm Radio 1 • Ambient", "Greece", "Creative Commons • Ambient", "https://radio1.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-electronic", "TrustFm Radio 2 • Electronic", "Greece", "Creative Commons • Electronic", "https://radio2.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-happy", "TrustFm Radio 3 • Happy", "Greece", "Creative Commons • Happy", "https://radio3.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", bitrate = 96, codec = "MP3", homepage = "https://www.trustfm.net/radio/"),
+    RadioStation("trustfm-dance", "TrustFm Radio 4 • Dance", "Greece", "Creative Commons • Dance", "https://radio4.trustfm.net/", favicon = "https://www.trustfm.net/radio/favicon.ico", codec = "MP3", homepage = "https://www.trustfm.net/radio/")
+)
+
+private val artistRadioCatalogue = listOf(
+    "ABBA", "AC/DC", "Adele", "Aerosmith", "Alanis Morissette", "Amy Winehouse", "Annie Lennox", "Aretha Franklin",
+    "Avicii", "Backstreet Boys", "Barry White", "Bee Gees", "Beyoncé", "Billy Joel", "Billy Idol", "Billie Eilish",
+    "Blondie", "Bob Dylan", "Bob Marley", "Bon Jovi", "Bruce Springsteen", "Bruno Mars", "Bryan Adams",
+    "Celine Dion", "Cher", "Chicago", "Christina Aguilera", "Coldplay", "David Bowie", "Diana Ross",
+    "Dire Straits", "Dolly Parton", "Drake", "Dua Lipa", "Duran Duran", "Eagles", "Ed Sheeran", "Elton John",
+    "Elvis Presley", "Eminem", "Eric Clapton", "Fleetwood Mac", "Foo Fighters", "Frank Sinatra", "George Michael",
+    "Green Day", "Guns N' Roses", "Harry Styles", "INXS", "Imagine Dragons", "Janet Jackson", "John Lennon",
+    "Johnny Cash", "Justin Bieber", "Justin Timberlake", "Katy Perry", "Kenny Rogers", "Kylie Minogue",
+    "Lady Gaga", "Lana Del Rey", "Led Zeppelin", "Lewis Capaldi", "Lionel Richie", "Madonna", "Mariah Carey",
+    "Maroon 5", "Meat Loaf", "Metallica", "Michael Bublé", "Michael Jackson", "Miley Cyrus", "Neil Diamond",
+    "Neil Young", "Nicki Minaj", "Nirvana", "Oasis", "One Direction", "Ozzy Osbourne", "Paul McCartney",
+    "Phil Collins", "Pink", "Pink Floyd", "Prince", "Queen", "Radiohead", "Red Hot Chili Peppers", "Rihanna",
+    "Robbie Williams", "Rod Stewart", "Roxette", "Sam Smith", "Shakira", "Sheryl Crow", "Simon & Garfunkel",
+    "Simply Red", "Sinead O'Connor", "Spice Girls", "Stevie Wonder", "Sting", "Taylor Swift", "The Beatles",
+    "The Beach Boys", "The Clash", "The Cranberries", "The Cure", "The Doors", "The Killers", "The Police",
+    "The Rolling Stones", "The Weeknd", "The Who", "Thin Lizzy", "Tina Turner", "Tom Petty", "U2",
+    "Van Morrison", "Whitney Houston", "Wham!", "Ziggy Marley", "ZZ Top"
+).sortedBy { it.lowercase(Locale.ROOT) }
 
 private fun stationArtworkUrl(station: RadioStation): String {
     val supplied = station.favicon.trim()
@@ -107,7 +142,17 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
         val player = RadioPlayer(this)
-        setContent { RadioverseScreen(RadioBrowserApi(), player) }
+        setContent {
+            val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = currentDensity.density,
+                    fontScale = currentDensity.fontScale * 0.9216f
+                )
+            ) {
+                RadioverseScreen(RadioBrowserApi(), player)
+            }
+        }
     }
 }
 
@@ -116,12 +161,17 @@ class MainActivity : ComponentActivity() {
 fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val passportPrefs = remember { context.getSharedPreferences("radioverse_passport", android.content.Context.MODE_PRIVATE) }
     var visitedCountries by remember { mutableStateOf(passportPrefs.getStringSet("visited", emptySet())?.toSet() ?: emptySet()) }
     var passportExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var artistRadioSearch by remember { mutableStateOf(false) }
-    var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
+    var openMusicTab by remember { mutableStateOf(false) }
+    var openMusicQuery by remember { mutableStateOf("") }
+    var artistQuery by remember { mutableStateOf("") }
+    var selectedArtistName by remember { mutableStateOf<String?>(null) }
+    var stations by remember { mutableStateOf(decodeStations(context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE).getString("popular_cache", null))) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var currentArtist by remember { mutableStateOf("") }
@@ -132,6 +182,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var takeMeTransitionStation by remember { mutableStateOf<RadioStation?>(null) }
     var takeMeLoading by remember { mutableStateOf(false) }
     var announceTakeMePlaying by remember { mutableStateOf(false) }
+    var activePodcastTitle by remember { mutableStateOf("") }
+    var activePodcastShow by remember { mutableStateOf("") }
+    var activePodcastArtwork by remember { mutableStateOf("") }
+    var activePodcast by remember { mutableStateOf(false) }
+    var activeMediaItemId by remember { mutableStateOf<String?>(null) }
 
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -151,6 +206,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             }
         }
         player.onTrackInfo = { artist, title, year -> currentArtist = artist; currentTrackTitle = title; currentYear = year }
+        player.onMediaItemChanged = { item ->
+            activeMediaItemId = item?.mediaId
+            val podcast = item?.mediaId?.startsWith("episode:") == true ||
+                item?.mediaMetadata?.albumTitle?.toString().orEmpty().startsWith("Podcast", ignoreCase = true)
+            activePodcast = podcast
+            if (podcast) {
+                activePodcastTitle = item?.mediaMetadata?.title?.toString().orEmpty()
+                activePodcastShow = item?.mediaMetadata?.artist?.toString().orEmpty()
+                activePodcastArtwork = item?.mediaMetadata?.artworkUri?.toString().orEmpty()
+                current = null
+            } else {
+                activePodcastTitle = ""; activePodcastShow = ""; activePodcastArtwork = ""
+                if (item != null) recentStations.firstOrNull { it.id == item.mediaId }?.let { current = it }
+            }
+        }
         player.onPlaybackChanged = { playing ->
             isPlaying = playing
             if (playing && announceTakeMePlaying) {
@@ -169,6 +239,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var recentTab by remember { mutableStateOf(false) }
     var settingsTab by remember { mutableStateOf(false) }
     var localRadioTab by remember { mutableStateOf(false) }
+    val podcastPrefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
+    var podcastsTab by remember { mutableStateOf(false) }
+    // Podcast playback can reconnect in the background, but app launch always opens the main radio screen.
     var localCity by remember { mutableStateOf("") }
     var localMessage by remember { mutableStateOf("Find stations near your current location, or search a town or city.") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
@@ -176,28 +249,57 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var genreGroup by remember { mutableStateOf("Music") }
     val today = LocalDate.now()
     val christmasCategoryActive = today.year >= 2027 && (today.monthValue == 12 || (today.monthValue == 1 && today.dayOfMonth == 1))
-    val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Dance / EDM", "Hip-Hop / Rap", "Classical", "Folk", "R&B", "Indie", "Alternative", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
+    val musicGenres = (if (christmasCategoryActive) listOf("Christmas") else emptyList()) + listOf("Blues", "Classic Rock", "60s", "70s", "80s", "90s", "Jazz", "Country", "Pop", "Metal", "Soul", "Reggae", "Classical", "Folk", "R&B", "Disco", "Oldies", "Easy Listening", "World Music", "Irish Traditional")
     val radioCategories = listOf("News", "Sports", "Talk Radio", "Comedy", "Podcasts", "Religious", "Local Radio")
     val genreTags = mapOf("Christmas" to "christmas", "Dance / EDM" to "electronic", "Hip-Hop / Rap" to "hip hop", "R&B" to "rnb", "Easy Listening" to "easy listening", "World Music" to "world", "Irish Traditional" to "irish", "Classic Rock" to "classic rock", "Talk Radio" to "talk", "Podcasts" to "podcast", "Local Radio" to "local")
-    var countries by remember { mutableStateOf<List<String>>(emptyList()) }
+    val countries = listOf("Ireland", "USA", "United Kingdom", "Canada", "France", "Germany", "Spain", "Australia", "New Zealand")
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    val genreCache = remember { mutableMapOf<String, List<RadioStation>>() }
+    var stationLoadJob by remember { mutableStateOf<Job?>(null) }
     var selectedCountry by remember { mutableStateOf<String?>(null) }
     var randomDestination by remember { mutableStateOf<String?>(null) }
     var randomStationName by remember { mutableStateOf<String?>(null) }
 
     fun runLoad(block: suspend () -> List<RadioStation>) {
-        scope.launch {
-            loading = true
+        stationLoadJob?.cancel()
+        stationLoadJob = scope.launch {
+            loading = stations.isEmpty()
             error = null
             try {
-                stations = block()
-            } catch (e: Exception) {
-                error = e.message ?: "Unable to load stations"
-                takeMeLoading = false
-                takeMeTransitionStation = null
-                announceTakeMePlaying = false
+                var loaded: List<RadioStation>? = null
+                var failure: Exception? = null
+                // Keep the cached station list visible while the live directory
+                // warms up. A cold-start directory hiccup should retry quietly,
+                // not interrupt the screen with a failure toast.
+                repeat(4) { attempt ->
+                    if (loaded == null) {
+                        try {
+                            loaded = block()
+                        } catch (e: Exception) {
+                            failure = e
+                            if (attempt < 3) delay(1_000L * (attempt + 1))
+                        }
+                    }
+                }
+                if (loaded != null) {
+                    stations = loaded!!
+                    if (browseMode == "Popular" && query.isBlank()) {
+                        libraryPrefs.edit().putString("popular_cache", encodeStations(loaded!!)).apply()
+                    }
+                } else if (stations.isEmpty()) {
+                    error = failure?.message ?: "Unable to load stations"
+                } else {
+                    // Keep showing the last saved results; the next refresh can retry.
+                    error = null
+                }
+                if (failure != null && loaded == null) {
+                    takeMeLoading = false
+                    takeMeTransitionStation = null
+                    announceTakeMePlaying = false
+                }
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -207,9 +309,38 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         selectedCountry = null
         browseMode = "Local"
         runLoad {
-            val nearby = api.loadNearby(latitude, longitude, 50)
+            val nearby = api.loadNearby(latitude, longitude, 50).toMutableList()
+
+            // Dublin City FM is a verified Dublin local station, but it can be
+            // absent from Radio Browser's geo-tagged results. Add its official
+            // stream to Local Radio only when the listener is within 50 km.
+            val dublinCityFmDistance = FloatArray(1)
+            Location.distanceBetween(
+                latitude, longitude, 53.3498, -6.2786, dublinCityFmDistance
+            )
+            if (dublinCityFmDistance[0] <= 50_000f &&
+                nearby.none { it.name.contains("Dublin City FM", ignoreCase = true) }
+            ) {
+                nearby.add(
+                    RadioStation(
+                        id = "dublin-city-fm",
+                        name = "Dublin City FM",
+                        country = "Ireland",
+                        tags = "local, community, talk, music, news",
+                        streamUrl = "https://listen-dublincity.sharp-stream.com/dublin_city.mp3",
+                        streamUrls = listOf("https://listen-dublincity.sharp-stream.com/dublin_city.mp3"),
+                        bitrate = 128,
+                        codec = "MP3",
+                        geoLat = 53.3498,
+                        geoLong = -6.2786,
+                        geoDistanceMeters = dublinCityFmDistance[0].toDouble(),
+                        homepage = "https://dublincityfm.ie/"
+                    )
+                )
+            }
+
             localMessage = if (nearby.isEmpty()) "No stations with mapped locations found within 50 km. Try a town or city search." else nearby.size.toString() + " nearby stations found around " + label + "."
-            nearby
+            nearby.sortedBy { it.geoDistanceMeters ?: Double.MAX_VALUE }
         }
     }
 
@@ -263,7 +394,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         browseMode = "Genre"
         selectedGenre = genre
         selectedCountry = null
-        runLoad { api.loadByTag(genre) }
+        val cached = genreCache[genre.lowercase()]
+        if (cached != null) {
+            stationLoadJob?.cancel()
+            stations = cached
+            loading = false
+            error = null
+            return
+        }
+        runLoad {
+            api.loadByTag(genre).also { result ->
+                if (result.isNotEmpty()) genreCache[genre.lowercase()] = result
+            }
+        }
     }
 
     fun chooseCountry(country: String) {
@@ -271,10 +414,17 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
         browseMode = "Country"
         selectedCountry = country
         selectedGenre = null
-        runLoad { if (country.equals("Ireland", ignoreCase = true)) api.loadByCountryCode("ie") else api.loadByCountry(country) }
+        runLoad {
+            when (country) {
+                "Ireland" -> api.loadByCountryCode("ie")
+                "USA" -> api.loadByCountry("United States")
+                else -> api.loadByCountry(country)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
+        podcastPrefs.edit().remove("restore_podcasts_tab").apply()
         if (resumeLastOnStartup) {
             recentStations.firstOrNull()?.let { lastStation ->
                 current = lastStation
@@ -282,14 +432,56 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             }
         }
         refresh("")
-        try {
-            countries = listOf("Ireland") + api.popularCountries().filterNot { it.equals("Ireland", ignoreCase = true) }
-        } catch (_: Exception) {
-            // The main station list remains usable if category lists are unavailable.
-        }
+
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showExitDialog by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            showExitDialog -> showExitDialog = false
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            playerExpanded -> playerExpanded = false
+            artistsTab && selectedArtistName != null -> {
+                selectedArtistName = null
+                stations = emptyList()
+                loading = false
+                error = null
+                keyboardController?.hide()
+            }
+            podcastsTab || favouriteTab || artistsTab || openMusicTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
+                podcastsTab = false
+                favouriteTab = false
+                artistsTab = false
+                worldTourTab = false
+                recentTab = false
+                settingsTab = false
+                localRadioTab = false
+                artistRadioSearch = false
+                query = ""
+            }
+            else -> showExitDialog = true
+        }
+    }
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("Exit Radioverse?") },
+            text = { Text("Your radio or podcast will keep playing in the background.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitDialog = false
+                    (context as? ComponentActivity)?.finish()
+                }) { Text("EXIT", color = Neon) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) { Text("STAY", color = Neon) }
+            },
+            containerColor = CardBlue,
+            titleContentColor = Color.White,
+            textContentColor = Color.LightGray
+        )
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Neon, background = Midnight, surface = CardBlue)) {
         ModalNavigationDrawer(
             drawerState = drawerState,
@@ -302,13 +494,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         Text("RADIOVERSE", color = Neon, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     }
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
-                    NavigationDrawerItem(label = { Text("Explore") }, selected = !favouriteTab && !worldTourTab && !artistsTab, onClick = { favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
-                    NavigationDrawerItem(label = { Text("Artists") }, selected = artistsTab, onClick = { artistsTab = true; artistRadioSearch = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
-                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
-                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
-                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
-                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
-                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
+                    NavigationDrawerItem(label = { Text("Explore") }, selected = !podcastsTab && !favouriteTab && !worldTourTab && !artistsTab && !localRadioTab && !recentTab && !settingsTab, onClick = { podcastsTab = false; favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
+                    NavigationDrawerItem(label = { Text("Artist Radio") }, selected = artistsTab, onClick = { podcastsTab = false; openMusicTab = false; artistsTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; artistQuery = ""; selectedArtistName = null; stations = emptyList(); loading = false; error = null; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
+                    NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
+                    NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { podcastsTab = false; artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
+                    NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
+                    NavigationDrawerItem(label = { Text("Favourites") }, selected = favouriteTab, onClick = { podcastsTab = false; artistsTab = false; favouriteTab = true; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; stations = favouriteStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Favorite, null) })
+                    NavigationDrawerItem(label = { Text("Recently played") }, selected = recentTab, onClick = { podcastsTab = false; artistsTab = false; recentTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; settingsTab = false; stations = recentStations; loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.History, null) })
+                    NavigationDrawerItem(label = { Text("Settings") }, selected = settingsTab, onClick = { podcastsTab = false; artistsTab = false; settingsTab = true; favouriteTab = false; recentTab = false; worldTourTab = false; localRadioTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Settings, null) })
                 }
             }
         ) {
@@ -324,7 +517,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Spacer(Modifier.width(8.dp))
                     Text("RADIOVERSE", color = Neon, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
-                if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && current == null) {
+                if (!settingsTab && !worldTourTab && !favouriteTab && !recentTab && !localRadioTab && !artistsTab && !podcastsTab && current == null) {
                     recentStations.firstOrNull()?.let { lastStation ->
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
@@ -350,6 +543,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         }
                     }
                 }
+                if (podcastsTab) {
+                    PodcastBrowser(
+                        player = player,
+                        isPlaying = isPlaying,
+                        currentMediaItemId = activeMediaItemId,
+                        context = context
+                    )
+                } else {
                 if (settingsTab) {
                     Text("SETTINGS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(14.dp))
@@ -399,22 +600,39 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
                 Spacer(Modifier.height(7.dp))
+                if (openMusicTab) {
+                    Text("OPEN MUSIC RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Creative Commons and public-domain music streams.", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Track licensing is described by the station provider; conditions may apply.", color = Color.LightGray, fontSize = 10.sp)
+                    Spacer(Modifier.height(6.dp))
+                }
                 if (artistsTab) {
-                    Text("ARTIST RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("Find stations dedicated to your favourite artists.", color = Color.LightGray, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("ARTIST RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Spacer(Modifier.weight(1f))
+                        if (selectedArtistName != null) TextButton(onClick = { selectedArtistName = null; stations = emptyList(); loading = false; error = null }) { Text("ALL ARTISTS", color = Neon) }
+                    }
+                    Text(selectedArtistName?.let { "Dedicated stations for $it" } ?: "Well-known artists • dedicated artist stations only", color = Color.LightGray, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 if (worldTourTab) {
                     Text("WORLD TOUR", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Spacer(Modifier.height(4.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("Find a country") },
+                        placeholder = { Text("Search countries or stations") },
                         leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val term = query.trim()
+                                val match = countries.firstOrNull { it.equals(term, ignoreCase = true) }
+                                    ?: countries.firstOrNull { it.startsWith(term, ignoreCase = true) }
+                                if (term.isNotBlank() && match != null) chooseCountry(match)
+                                else if (term.isNotBlank()) refresh(term)
+                            }) { Icon(Icons.Default.ArrowForward, "Search world tour") }
+                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Neon,
                             unfocusedBorderColor = CardBlue,
@@ -486,8 +704,19 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(countries.filter { it.contains(query, ignoreCase = true) }) { country ->
-                            AssistChip(onClick = { chooseCountry(country) }, label = { Text(country) })
+                        items(countries) { country ->
+                            AssistChip(
+                                onClick = { chooseCountry(country) },
+                                label = { Text(country) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (selectedCountry == country) Neon else CardBlue,
+                                    labelColor = if (selectedCountry == country) Midnight else Color.White
+                                ),
+                                border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
+                                    enabled = true,
+                                    borderColor = Neon.copy(alpha = 0.35f)
+                                )
+                            )
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -547,33 +776,21 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 } else if (!settingsTab) {
                     OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = when { localRadioTab -> localCity; openMusicTab -> openMusicQuery; artistsTab -> artistQuery; else -> query },
+                    onValueChange = { value -> when { localRadioTab -> localCity = value; openMusicTab -> openMusicQuery = value; artistsTab -> artistQuery = value; else -> query = value } },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text(if (artistsTab) "Enter an artist name" else "Search stations") },
+                    placeholder = { Text(when { localRadioTab -> "Enter town or city"; openMusicTab -> "Search open music stations"; artistsTab -> "Search artists only"; else -> "Search stations" }) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
-                        Row {
-                            IconButton(onClick = { refresh(query) }) {
-                                Icon(Icons.Default.ArrowForward, "Search stations")
-                            }
-                            IconButton(onClick = {
-                                favouriteTab = false
-                                worldTourTab = false
-                                recentTab = false
-                                localRadioTab = false
-                                settingsTab = false
-                                artistRadioSearch = true
-                                browseMode = "Search"
-                                selectedGenre = null
-                                selectedCountry = null
-                                runLoad { api.loadArtistStations(query) }
-                            }) {
-                                Icon(Icons.Default.MusicNote, "Find artist radio")
-                            }
+                        IconButton(onClick = {
+                            when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> Unit; artistsTab -> { selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) }
+                        }) {
+                            Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else if (artistsTab) "Search artists" else "Search stations")
                         }
                     },
+                    keyboardOptions = KeyboardOptions(imeAction = if (openMusicTab || artistsTab || localRadioTab) ImeAction.Search else ImeAction.Done),
+                    keyboardActions = KeyboardActions(onSearch = { when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> keyboardController?.hide(); artistsTab -> { selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) } }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Neon,
                         unfocusedBorderColor = CardBlue,
@@ -585,12 +802,9 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 if (localRadioTab) {
                     Text("LOCAL RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     Text(localMessage, color = Color.LightGray, fontSize = 12.sp)
-                    Button(onClick = { startLocalRadio() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)) {
-                        Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(8.dp)); Text("FIND STATIONS NEAR ME", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedTextField(value = localCity, onValueChange = { localCity = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Or enter a town or city") }, trailingIcon = { IconButton(onClick = { searchLocalCity(localCity) }) { Icon(Icons.Default.Search, "Search location") } })
+
                 }
-                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab) {
+                if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab && !openMusicTab) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Popular", "Genre", "Country", "Local Stations").forEach { mode ->
@@ -649,6 +863,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 colors = AssistChipDefaults.assistChipColors(
                                     containerColor = if (selectedCountry == country) Neon else CardBlue,
                                     labelColor = if (selectedCountry == country) Midnight else Color.White
+                                ),
+                                border = if (selectedCountry == country) null else AssistChipDefaults.assistChipBorder(
+                                    enabled = true,
+                                    borderColor = Neon.copy(alpha = 0.35f)
                                 )
                             )
                         }
@@ -659,6 +877,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
+                        openMusicTab -> "FREE-LICENSED MUSIC STREAMS"
                         artistsTab -> if (artistRadioSearch) "ARTIST RADIO MATCHES" else "SEARCH FOR AN ARTIST"
                         localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
@@ -684,6 +903,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     else -> {
                         val visible = (when {
+                            artistsTab && selectedArtistName == null -> artistRadioCatalogue.filter { artistQuery.isBlank() || it.contains(artistQuery.trim(), ignoreCase = true) }.map { name ->
+                                RadioStation("artist-catalogue:" + name.lowercase(Locale.ROOT), name, "Artist", "Dedicated artist radio • tap to find streams", "")
+                            }
+                            openMusicTab -> openMusicStations.filter { openMusicQuery.isBlank() || it.name.contains(openMusicQuery, ignoreCase = true) || it.tags.contains(openMusicQuery, ignoreCase = true) }
                             favouriteTab -> favouriteStations
                             recentTab -> recentStations
                             else -> stations
@@ -693,6 +916,17 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             contentPadding = PaddingValues(vertical = 5.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            if (visible.isEmpty()) {
+                                item {
+                                    Text(
+                                        if (artistsTab && selectedArtistName != null) "No dedicated live streams were found for $selectedArtistName. Try another artist."
+                                        else if (artistsTab) "No artists match that search."
+                                        else "No stations found.",
+                                        color = Color.LightGray, fontSize = 13.sp,
+                                        modifier = Modifier.fillMaxWidth().padding(18.dp)
+                                    )
+                                }
+                            }
                             items(visible, key = { it.id }) { station ->
                                 Row(
                                     Modifier.fillMaxWidth()
@@ -701,19 +935,24 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                             RoundedCornerShape(14.dp)
                                         )
                                         .clickable {
-                                            current = station
-                                            recentStations = (listOf(station) + recentStations.filterNot { it.id == station.id }).take(20)
-                                            libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
-                                            if (favouriteTab || recentTab) { favouriteTab = false; recentTab = false; settingsTab = false }
-                                            playbackError = null
-                                            currentArtist = ""
-                                            currentTrackTitle = ""
-                                            currentYear = ""
-                                            station.country.takeIf { it.isNotBlank() }?.let { country ->
-                                                visitedCountries = visitedCountries + country
-                                                passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
+                                            if (artistsTab && selectedArtistName == null) {
+                                                selectedArtistName = station.name
+                                                runLoad { api.loadArtistStations(station.name) }
+                                            } else {
+                                                current = station
+                                                recentStations = (listOf(station) + recentStations.filterNot { it.id == station.id }).take(20)
+                                                libraryPrefs.edit().putString("recent", encodeStations(recentStations)).apply()
+                                                if (favouriteTab || recentTab) { favouriteTab = false; recentTab = false; settingsTab = false }
+                                                playbackError = null
+                                                currentArtist = ""
+                                                currentTrackTitle = ""
+                                                currentYear = ""
+                                                station.country.takeIf { it.isNotBlank() }?.let { country ->
+                                                    visitedCountries = visitedCountries + country
+                                                    passportPrefs.edit().putStringSet("visited", visitedCountries).apply()
+                                                }
+                                                player.play(station, visible)
                                             }
-                                            player.play(station, visible)
                                         }
                                         .padding(9.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -722,24 +961,26 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         Modifier.size(42.dp).background(Midnight, RoundedCornerShape(10.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        val artworkUrl = stationArtworkUrl(station)
-                                        if (artworkUrl.isNotBlank()) {
-                                            AsyncImage(model = artworkUrl, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
-                                        } else Icon(Icons.Default.Radio, null, tint = Neon)
+                                        if (artistsTab && selectedArtistName == null) Icon(Icons.Default.Person, null, tint = Neon)
+                                        else {
+                                            val artworkUrl = stationArtworkUrl(station)
+                                            if (artworkUrl.isNotBlank()) AsyncImage(model = artworkUrl, contentDescription = "${station.name} logo", modifier = Modifier.fillMaxSize().padding(3.dp))
+                                            else Icon(Icons.Default.Radio, null, tint = Neon)
+                                        }
                                     }
                                     Spacer(Modifier.width(9.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            listOf(station.country, station.geoDistanceMeters?.let { String.format(Locale.getDefault(), "%.1f km away", it / 1000.0) } ?: "", if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory OK" else "Not recently verified")
-                                                .filter { it.isNotBlank() }.joinToString(" • "),
+                                            if (artistsTab && selectedArtistName == null) "Tap to find dedicated radio streams"
+                                            else listOf(station.country, if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory OK" else "Not recently verified").filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
                                     }
                                     if (current?.id == station.id) {
                                         LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(25.dp))
                                     }
-                                    IconButton(onClick = {
+                                    if (!(artistsTab && selectedArtistName == null)) IconButton(onClick = {
                                         val shareText = buildString {
                                             append("I'm recommending ")
                                             append(station.name)
@@ -756,7 +997,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     }) {
                                         Icon(Icons.Default.Share, "Share station", tint = Neon)
                                     }
-                                    IconButton(onClick = {
+                                    if (!(artistsTab && selectedArtistName == null)) IconButton(onClick = {
                                         if (station.id in favourites) {
                                             favourites = favourites - station.id
                                             favouriteStations = favouriteStations.filterNot { it.id == station.id }
@@ -777,6 +1018,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                 }
 
+                }
                 AnimatedVisibility(
                     visible = takeMeTransitionStation != null,
                     enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(240)),
@@ -810,19 +1052,35 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp, max = 62.dp)
+                            .heightIn(min = 58.dp, max = 66.dp)
                             .background(CardBlue, RoundedCornerShape(13.dp))
                             .clickable { playerExpanded = true }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(10.dp))
+                        val stationArtwork = stationArtworkUrl(station)
+                        if (stationArtwork.isNotBlank()) {
+                            AsyncImage(
+                                model = stationArtwork,
+                                contentDescription = "${station.name} artwork",
+                                modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp))
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Radio, contentDescription = null, tint = Neon, modifier = Modifier.size(25.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(9.dp))
+                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                            Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                            Text(if (isPlaying) "RADIO PLAYING" else "RADIO PAUSED", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(station.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                             val trackLine = listOf(currentArtist, currentTrackTitle).filter { it.isNotBlank() }.joinToString(" — ")
-                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: trackLine.ifBlank { "Waiting for song information…" }
+                            val statusLine = playbackError?.takeIf { it.isNotBlank() } ?: trackLine.ifBlank { "Live radio" }
                             Text(
                                 statusLine,
                                 color = if (playbackError.isNullOrBlank()) Color.LightGray else Color(0xFFFF8A80),
@@ -831,11 +1089,34 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             )
                         }
                         IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
-                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "Pause" else "Play", tint = Neon, modifier = Modifier.size(30.dp))
+                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "Pause radio" else "Play radio", tint = Neon, modifier = Modifier.size(29.dp))
                         }
                     }
                     Spacer(Modifier.height(5.dp))
                 }
+                }
+                if (activePodcast && activePodcastTitle.isNotBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 58.dp, max = 66.dp)
+                            .background(CardBlue, RoundedCornerShape(13.dp))
+                            .clickable { podcastsTab = true; playerExpanded = false }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(model = activePodcastArtwork, contentDescription = activePodcastShow, modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)))
+                        Spacer(Modifier.width(9.dp))
+                        LiveWaveform(isPlaying = isPlaying, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(activePodcastShow, color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(activePodcastTitle, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text(if (isPlaying) "PODCAST PLAYING" else "PODCAST PAUSED", color = Color.LightGray, fontSize = 9.sp)
+                        }
+                        IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
+                            Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, contentDescription = if (isPlaying) "Pause podcast" else "Play podcast", tint = Neon, modifier = Modifier.size(29.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
                 }
                 if (playerExpanded) {
                     current?.let { station ->
@@ -957,6 +1238,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
 
 
 
+private fun formatPodcastTime(milliseconds: Long): String {
+    val seconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(seconds / 60L, seconds % 60L)
+}
+
 @Composable
 private fun LiveWaveform(isPlaying: Boolean, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "radioverse-live-wave")
@@ -983,6 +1269,177 @@ private fun LiveWaveform(isPlaying: Boolean, modifier: Modifier = Modifier) {
                     .height((if (isPlaying) animatedHeight.value else 5f).dp)
                     .background(Neon, RoundedCornerShape(3.dp))
             )
+        }
+    }
+}
+
+@Composable
+private fun PodcastBrowser(
+    player: RadioPlayer,
+    isPlaying: Boolean,
+    currentMediaItemId: String?,
+    context: android.content.Context
+) {
+    val scope = rememberCoroutineScope()
+    val catalog = remember { PodcastCatalog() }
+    val prefs = remember { context.getSharedPreferences("radioverse_podcasts", android.content.Context.MODE_PRIVATE) }
+    val savedStore = remember { PodcastSavedStore(context.applicationContext) }
+    // One-time migration: copy any full podcast records from the previous preferences store.
+    LaunchedEffect(Unit) {
+        if (savedStore.all().isEmpty()) {
+            val legacy = prefs.getStringSet("favourite_show_records", emptySet()).orEmpty().mapNotNull { raw ->
+                runCatching {
+                    JSONObject(raw).let { o -> PodcastShow(
+                        o.getString("id"), o.getString("title"), o.getString("publisher"),
+                        o.getString("artworkUrl"), o.getString("feedUrl"), o.getString("country")
+                    ) }
+                }.getOrNull()
+            }
+            if (legacy.isNotEmpty()) savedStore.replaceAll(legacy)
+        }
+    }
+    var country by remember { mutableStateOf(PodcastCatalog.countries.first()) }
+    var category by remember { mutableStateOf(PodcastCatalog.categories.first()) }
+    var featured by remember { mutableStateOf("categories") }
+    var shows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
+    val showsListState = rememberLazyListState()
+    var selectedShow by remember { mutableStateOf<PodcastShow?>(null) }
+    var episodes by remember { mutableStateOf<List<PodcastEpisode>>(emptyList()) }
+    var savedShows by remember { mutableStateOf(savedStore.all()) }
+    var favourites by remember { mutableStateOf(savedShows.map { it.id }.toSet() + (prefs.getStringSet("favourite_shows", emptySet()) ?: emptySet())) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var playingEpisode by remember { mutableStateOf<PodcastEpisode?>(null) }
+    var showFavourites by remember { mutableStateOf(false) }
+    BackHandler(enabled = selectedShow != null || showFavourites) {
+        if (selectedShow != null) {
+            selectedShow = null
+            episodes = emptyList()
+        } else {
+            showFavourites = false
+        }
+    }
+    var playbackPosition by remember { mutableStateOf(0L) }
+    var playbackDuration by remember { mutableStateOf(0L) }
+    var buffering by remember { mutableStateOf(false) }
+    var favouriteEpisodeRecords by remember { mutableStateOf(prefs.getStringSet("favourite_episodes", emptySet())?.toSet() ?: emptySet()) }
+    val favouriteEpisodes = remember(favouriteEpisodeRecords) { favouriteEpisodeRecords.mapNotNull { raw -> runCatching { val o = JSONObject(raw); PodcastEpisode(o.getString("id"), o.getString("showId"), o.getString("showTitle"), o.getString("title"), o.optString("description"), o.getString("audioUrl"), o.optString("artworkUrl"), o.optString("published"), o.optString("duration"), o.optString("country")) }.getOrNull() } }
+    LaunchedEffect(Unit) {
+        // Always open the Podcasts discovery page when entering from the side menu.
+        // Restore only the playing episode for the compact player; never auto-open its show.
+        try {
+            val savedEpisodeJson = prefs.getString("last_playing_episode", null)
+            if (!savedEpisodeJson.isNullOrBlank()) {
+                val e = JSONObject(savedEpisodeJson)
+                playingEpisode = PodcastEpisode(
+                    e.getString("id"), e.getString("showId"), e.getString("showTitle"),
+                    e.getString("title"), e.optString("description"), e.getString("audioUrl"),
+                    e.optString("artworkUrl"), e.optString("published"),
+                    e.optString("duration"), e.optString("country")
+                )
+            }
+            featured = "categories"
+            selectedShow = null
+            episodes = emptyList()
+            showFavourites = false
+            loading = true
+            error = ""
+            shows = catalog.findShows(country, category)
+        } catch (e: Exception) {
+            error = e.message ?: "Podcasts could not be loaded"
+            shows = emptyList()
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(currentMediaItemId) {
+        if (currentMediaItemId?.startsWith("episode:") != true) playingEpisode = null
+    }
+    val activePlayingEpisode = playingEpisode?.takeIf {
+        currentMediaItemId?.startsWith("episode:") == true && it.id == currentMediaItemId
+    }
+
+    LaunchedEffect(activePlayingEpisode?.id) {
+        while (activePlayingEpisode != null) {
+            playbackPosition = player.currentPositionMs.coerceAtLeast(0L)
+            playbackDuration = player.durationMs.coerceAtLeast(0L)
+            buffering = player.isBuffering
+            delay(500)
+        }
+    }
+    fun loadShows() { featured = "categories"; selectedShow = null; episodes = emptyList(); showFavourites = false; loading = true; error = ""; scope.launch { try { shows = catalog.findShows(country, category) } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }; loading = false } }
+    fun loadFeatured(section: String) {
+        featured = section; selectedShow = null; episodes = emptyList(); showFavourites = false
+        loading = true; error = ""
+        scope.launch {
+            try {
+                shows = when (section) {
+                    "world" -> catalog.findWorldTop100()
+                    "bbc" -> catalog.findBroadcasterShows("BBC")
+                    "rte" -> catalog.findBroadcasterShows("RTÉ")
+                    else -> catalog.findShows(country, category)
+                }
+            } catch (e: Exception) { error = e.message ?: "Podcasts could not be loaded"; shows = emptyList() }
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("PODCASTS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); if (selectedShow != null) TextButton(onClick = { selectedShow = null; episodes = emptyList() }) { Text("BACK", color = Neon) } }
+        Text("English-language podcasts", color = Color.LightGray, fontSize = 12.sp); Spacer(Modifier.height(8.dp))
+        if (selectedShow == null && !showFavourites) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { FilterChip(selected = featured == "world", onClick = { loadFeatured("world") }, label = { Text("🌍 WORLD TOP 100") }) }
+                item { FilterChip(selected = featured == "bbc", onClick = { loadFeatured("bbc") }, label = { Text("BBC PODCASTS") }) }
+                item { FilterChip(selected = featured == "rte", onClick = { loadFeatured("rte") }, label = { Text("RTÉ PODCASTS") }) }
+                item { FilterChip(selected = featured == "categories", onClick = { loadShows() }, label = { Text("CATEGORIES") }) }
+            }
+            if (featured == "categories") {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.countries) { item -> FilterChip(selected = country == item, onClick = { country = item; loadShows() }, label = { Text(item.name) }) } }
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(PodcastCatalog.categories) { item -> FilterChip(selected = category == item, onClick = { category = item; loadShows() }, label = { Text(item.title) }) } }
+            }
+        }
+        if (selectedShow != null) { Text(selectedShow!!.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2); Text(selectedShow!!.publisher + " • " + selectedShow!!.country, color = Color.LightGray, fontSize = 11.sp) } else if (showFavourites) Text("YOUR SAVED SHOWS", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Neon) }
+        else if (error.isNotBlank()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) { Text(error, color = Color(0xFFFF8A80)); TextButton(onClick = { loadShows() }) { Text("TRY AGAIN", color = Neon) } }
+        else if (selectedShow != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(episodes, key = { it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable {
+                    playingEpisode = episode
+                    val show = selectedShow
+                    if (show != null) {
+                        prefs.edit()
+                            .putString("last_playing_show", JSONObject().apply {
+                                put("id", show.id); put("title", show.title); put("publisher", show.publisher)
+                                put("artworkUrl", show.artworkUrl); put("feedUrl", show.feedUrl); put("country", show.country)
+                            }.toString())
+                            .putString("last_playing_episode", JSONObject().apply {
+                                put("id", episode.id); put("showId", episode.showId); put("showTitle", episode.showTitle)
+                                put("title", episode.title); put("description", episode.description); put("audioUrl", episode.audioUrl)
+                                put("artworkUrl", episode.artworkUrl); put("published", episode.published)
+                                put("duration", episode.duration); put("country", episode.country)
+                            }.toString()).apply()
+                    }
+                    player.playPodcast(episode)
+                }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) { if (activePlayingEpisode?.id == episode.id && isPlaying) LiveWaveform(isPlaying = true, modifier = Modifier.size(28.dp)) else Icon(Icons.Default.PlayCircleFilled, null, tint = Neon, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { if (activePlayingEpisode?.id == episode.id && isPlaying) Text("NOW PLAYING", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(episode.title, color = if (activePlayingEpisode?.id == episode.id && isPlaying) Neon else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(listOf(episode.published, episode.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { episode.showTitle }, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (episodes.isEmpty()) item { Text("No playable episodes were found in this feed.", color = Color.LightGray, fontSize = 12.sp) } }
+        else { val displayed = if (showFavourites) savedShows else shows; LazyColumn(state = showsListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(displayed, key = { it.id }) { show -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(13.dp)).clickable { selectedShow = show; loading = true; scope.launch { try { episodes = catalog.loadEpisodes(show); error = "" } catch (e: Exception) { error = e.message ?: "Episodes could not be loaded" }; loading = false } }.padding(9.dp), verticalAlignment = Alignment.CenterVertically) { AsyncImage(model = show.artworkUrl, contentDescription = show.title, modifier = Modifier.size(54.dp).background(Midnight, RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(show.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(show.publisher + " • " + show.country, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) } } }; if (showFavourites) { item { Text("FAVOURITE EPISODES", color = Neon, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)) }; items(favouriteEpisodes, key = { "episode:" + it.id }) { episode -> Row(Modifier.fillMaxWidth().background(CardBlue, RoundedCornerShape(12.dp)).clickable { playingEpisode = episode; player.playPodcast(episode) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(42.dp)) { AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.fillMaxSize().background(Midnight, RoundedCornerShape(7.dp))); if (buffering) CircularProgressIndicator(color = Neon, strokeWidth = 2.dp, modifier = Modifier.size(19.dp).align(Alignment.Center)) }; Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text(episode.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2); Text(episode.showTitle, color = Color.LightGray, fontSize = 10.sp, maxLines = 1) }; Icon(Icons.Default.PlayArrow, null, tint = Neon) } }; if (displayed.isEmpty() && favouriteEpisodes.isEmpty()) item { Text("No saved shows or episodes yet.", color = Color.LightGray, fontSize = 12.sp) } } else if (displayed.isEmpty()) item { Text("No shows found. Try another country or category.", color = Color.LightGray, fontSize = 12.sp) } } }
+        activePlayingEpisode?.let { episode ->
+            Row(Modifier.fillMaxWidth().background(Color(0xFF123B5B), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(model = episode.artworkUrl, contentDescription = episode.showTitle, modifier = Modifier.size(42.dp).background(Midnight, RoundedCornerShape(7.dp)))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text(episode.showTitle, color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(episode.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (buffering) Text("BUFFERING…", color = Neon, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    if (playbackDuration > 0L) {
+                        LinearProgressIndicator(progress = (playbackPosition.toFloat() / playbackDuration.toFloat()).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().height(3.dp), color = Neon, trackColor = Color(0xFF36516D))
+                        Text(formatPodcastTime(playbackPosition) + " / " + formatPodcastTime(playbackDuration), color = Color.LightGray, fontSize = 9.sp)
+                    } else Text(if (isPlaying) "PODCAST PLAYING" else "PODCAST PAUSED", color = Color.LightGray, fontSize = 9.sp)
+                }
+                IconButton(onClick = { player.toggle() }, modifier = Modifier.size(40.dp)) {
+                    Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, contentDescription = if (isPlaying) "Pause podcast" else "Play podcast", tint = Neon, modifier = Modifier.size(28.dp))
+                }
+            }
         }
     }
 }
