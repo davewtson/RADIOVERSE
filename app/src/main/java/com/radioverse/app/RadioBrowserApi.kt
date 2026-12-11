@@ -134,9 +134,13 @@ class RadioBrowserApi {
         val matches = stationsFrom(getArray(
             "stations/search?name=$encoded&limit=100&hidebroken=true&order=clickcount&reverse=true"
         ))
-        return matches
-            .filter { it.name.contains(term, ignoreCase = true) }
-            .distinctBy { it.id }
+        val candidates = matches
+            .filter {
+                it.name.contains(term, ignoreCase = true) &&
+                    it.lastCheckOk &&
+                    it.streamUrl.isNotBlank()
+            }
+            .distinctBy { it.streamUrl.trim().lowercase() }
             .sortedWith(
                 compareBy<RadioStation> {
                     if (it.name.equals(term, ignoreCase = true)) 0
@@ -144,6 +148,31 @@ class RadioBrowserApi {
                     else 2
                 }.thenByDescending { it.bitrate }
             )
+            .take(12)
+
+        // Directory status alone is not enough: request a tiny amount of audio
+        // from a small candidate set and keep only streams that return audio.
+        return coroutineScope {
+            val checks = candidates.map { station ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val request = Request.Builder()
+                            .url(station.streamUrl)
+                            .header("Range", "bytes=0-1")
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .build()
+                        client.newCall(request).execute().use { response ->
+                            response.isSuccessful &&
+                                (response.body?.byteStream()?.read() ?: -1) >= 0
+                        }
+                    }.getOrDefault(false)
+                }
+            }
+            candidates.zip(checks.map { it.await() })
+                .filter { it.second }
+                .map { it.first }
+                .take(3)
+        }
     }
 
     suspend fun loadNearby(latitude: Double, longitude: Double, radiusKm: Int = 50): List<RadioStation> {
