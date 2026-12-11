@@ -629,7 +629,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             listOf("Artists", "Movie Composers").forEach { category ->
                                 FilterChip(
                                     selected = artistComposerCategory == category,
-                                    onClick = { artistComposerCategory = category; artistQuery = ""; selectedArtistName = null },
+                                    onClick = { artistComposerCategory = category; artistQuery = ""; selectedArtistName = null; artistRadioSearch = false; stations = emptyList(); loading = false; error = null },
                                     label = { Text(category) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = Neon,
@@ -640,7 +640,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             }
                         }
                     }
-                    Text(selectedArtistName?.let { "Dedicated stations for $it" } ?: if (artistComposerCategory == "Artists") "Singers and bands • dedicated artist stations" else "Film scores and soundtrack composers", color = Color.LightGray, fontSize = 12.sp)
+                    Text(selectedArtistName?.let { if (artistComposerCategory == "Artists") "Stations featuring $it" else "Soundtrack stations featuring music by $it" } ?: if (artistComposerCategory == "Artists") "Singers and bands • artist-focused radio" else "Explore radio stations playing film scores and soundtrack music", color = Color.LightGray, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 if (worldTourTab) {
@@ -924,9 +924,10 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     when {
                         openMusicTab -> "FREE-LICENSED MUSIC STREAMS"
                         artistsTab -> when {
+                            selectedArtistName != null -> if (artistComposerCategory == "Artists") "ARTIST RADIO STATIONS" else "SOUNDTRACK STATIONS"
                             artistRadioSearch -> if (artistComposerCategory == "Artists") "ARTIST RADIO MATCHES" else "MOVIE COMPOSER STATIONS"
-                            artistComposerCategory == "Movie Composers" -> "MOVIE COMPOSERS"
-                            else -> "SEARCH FOR AN ARTIST"
+                            artistComposerCategory == "Movie Composers" -> "BROWSE MOVIE COMPOSERS"
+                            else -> "BROWSE ARTISTS"
                         }
                         localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
@@ -962,13 +963,14 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                         })
                         LazyColumn(
                             Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 5.dp),
+                            contentPadding = PaddingValues(start = 0.dp, top = 5.dp, end = 0.dp, bottom = if (current != null) 92.dp else 12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (visible.isEmpty()) {
                                 item {
                                     Text(
-                                        if (artistsTab && selectedArtistName != null) "No dedicated live streams were found for $selectedArtistName. Try another artist."
+                                        if (artistsTab && selectedArtistName != null && artistComposerCategory == "Movie Composers") "No soundtrack stations are available right now. Try another composer."
+                                        else if (artistsTab && selectedArtistName != null) "No dedicated live streams were found for $selectedArtistName. Try another artist."
                                         else if (artistsTab) "No names match that search."
                                         else "No stations found.",
                                         color = Color.LightGray, fontSize = 13.sp,
@@ -1027,7 +1029,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            if (artistsTab && selectedArtistName == null) if (artistComposerCategory == "Movie Composers") "Tap to find soundtrack stations" else "Tap to find dedicated radio streams"
+                                            if (artistsTab && selectedArtistName == null) if (artistComposerCategory == "Movie Composers") "Tap to explore soundtrack stations" else "Tap to find dedicated radio streams"
                                             else listOf(station.country, if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory OK" else "Not recently verified").filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
