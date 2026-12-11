@@ -135,8 +135,12 @@ class RadioBrowserApi {
             "stations/search?name=$encoded&limit=100&hidebroken=true&order=clickcount&reverse=true"
         ))
         return matches
-            .filter { it.name.contains(term, ignoreCase = true) }
-            .distinctBy { it.id }
+            .filter {
+                it.name.contains(term, ignoreCase = true) &&
+                    it.lastCheckOk &&
+                    it.streamUrl.isNotBlank()
+            }
+            .distinctBy { it.streamUrl.trim().lowercase() }
             .sortedWith(
                 compareBy<RadioStation> {
                     if (it.name.equals(term, ignoreCase = true)) 0
@@ -144,6 +148,7 @@ class RadioBrowserApi {
                     else 2
                 }.thenByDescending { it.bitrate }
             )
+            .take(3)
     }
 
     suspend fun loadNearby(latitude: Double, longitude: Double, radiusKm: Int = 50): List<RadioStation> {
