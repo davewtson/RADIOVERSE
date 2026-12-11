@@ -2,23 +2,87 @@ package com.radioverse.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import java.net.URLEncoder
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 class RadioBrowserApi {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
 
-    private suspend fun getArray(path: String): JSONArray = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url("https://de1.api.radio-browser.info/json/$path")
-            .header("User-Agent", "RADIOVERSE/1.0")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Radio directory unavailable (${response.code})")
-            JSONArray(response.body?.string().orEmpty())
+    // Use Radio Browser's all-host DNS endpoint, which routes to currently
+    // available infrastructure, plus the documented primary mirror as fallback.
+    // Avoid retired/stale mirror names that can return 503 or fail DNS.
+    private val bootstrapServers = listOf(
+        "all.api.radio-browser.info",
+        "de1.api.radio-browser.info"
+    )
+
+    @Volatile
+    private var preferredServer: String? = null
+    private val responseCache = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val cacheFreshMs = 5 * 60 * 1000L
+
+    private suspend fun getArray(path: String): JSONArray = coroutineScope {
+        val now = System.currentTimeMillis()
+        val cached = responseCache[path]
+        if (cached != null && now - cached.first < cacheFreshMs) {
+            return@coroutineScope JSONArray(cached.second)
         }
+
+        // Try the last known fast mirror first; otherwise start with the
+        // original endpoint. Remaining mirrors are fallbacks in parallel.
+        val ordered = (listOfNotNull(preferredServer) + bootstrapServers.filterNot { it == preferredServer }).distinct()
+        val results = Channel<Pair<String, Result<String>>>(Channel.UNLIMITED)
+        val attempts = ordered.map { server ->
+            async(Dispatchers.IO) {
+                val result = runCatching {
+                    val request = Request.Builder()
+                        .url("https://$server/json/$path")
+                        .header("User-Agent", "RADIOVERSE/1.0")
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                        val body = response.body?.string() ?: throw IOException("Empty directory response")
+                        // Validate inside each mirror attempt so a malformed
+                        // HTTP 200 response cannot beat a healthy mirror.
+                        JSONArray(body)
+                        body
+                    }
+                }
+                results.send(server to result)
+            }
+        }
+
+        var lastFailure: Throwable? = null
+        repeat(attempts.size) {
+            val (server, result) = results.receive()
+            if (result.isSuccess) {
+                val body = result.getOrThrow()
+                preferredServer = server
+                responseCache[path] = System.currentTimeMillis() to body
+                attempts.forEach { it.cancel() }
+                results.close()
+                return@coroutineScope JSONArray(body)
+            }
+            lastFailure = result.exceptionOrNull()
+        }
+        results.close()
+
+        // If every mirror is unavailable, use this exact query's stale result
+        // rather than showing an unrelated station list or a blank directory.
+        if (cached != null) return@coroutineScope JSONArray(cached.second)
+        throw IOException(lastFailure?.message ?: "Radio directory temporarily unavailable")
     }
 
     private fun stationsFrom(array: JSONArray): List<RadioStation> = buildList {
@@ -55,7 +119,7 @@ class RadioBrowserApi {
 
     suspend fun load(query: String = ""): List<RadioStation> {
         val path = if (query.isBlank()) {
-            "stations/topclick/80"
+            "stations/topclick/80?limit=80&hidebroken=true&order=clickcount&reverse=true"
         } else {
             "stations/search?name=${URLEncoder.encode(query, "UTF-8")}&limit=80&hidebroken=true&order=clickcount&reverse=true"
         }
@@ -70,9 +134,13 @@ class RadioBrowserApi {
         val matches = stationsFrom(getArray(
             "stations/search?name=$encoded&limit=100&hidebroken=true&order=clickcount&reverse=true"
         ))
-        return matches
-            .filter { it.name.contains(term, ignoreCase = true) }
-            .distinctBy { it.id }
+        val candidates = matches
+            .filter {
+                it.name.contains(term, ignoreCase = true) &&
+                    it.lastCheckOk &&
+                    it.streamUrl.isNotBlank()
+            }
+            .distinctBy { it.streamUrl.trim().lowercase() }
             .sortedWith(
                 compareBy<RadioStation> {
                     if (it.name.equals(term, ignoreCase = true)) 0
@@ -80,6 +148,31 @@ class RadioBrowserApi {
                     else 2
                 }.thenByDescending { it.bitrate }
             )
+            .take(12)
+
+        // Directory status alone is not enough: request a tiny amount of audio
+        // from a small candidate set and keep only streams that return audio.
+        return coroutineScope {
+            val checks = candidates.map { station ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val request = Request.Builder()
+                            .url(station.streamUrl)
+                            .header("Range", "bytes=0-1")
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .build()
+                        client.newCall(request).execute().use { response ->
+                            response.isSuccessful &&
+                                (response.body?.byteStream()?.read() ?: -1) >= 0
+                        }
+                    }.getOrDefault(false)
+                }
+            }
+            candidates.zip(checks.map { it.await() })
+                .filter { it.second }
+                .map { it.first }
+                .take(3)
+        }
     }
 
     suspend fun loadNearby(latitude: Double, longitude: Double, radiusKm: Int = 50): List<RadioStation> {
