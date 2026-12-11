@@ -791,8 +791,25 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                             Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else if (artistsTab) "Search artists" else "Search stations")
                         }
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = if (openMusicTab || artistsTab || localRadioTab) ImeAction.Search else ImeAction.Done),
-                    keyboardActions = KeyboardActions(onSearch = { when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> keyboardController?.hide(); artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) } }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            when {
+                                localRadioTab -> searchLocalCity(localCity)
+                                openMusicTab -> keyboardController?.hide()
+                                artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }
+                                else -> refresh(query)
+                            }
+                        },
+                        onDone = {
+                            when {
+                                localRadioTab -> searchLocalCity(localCity)
+                                openMusicTab -> keyboardController?.hide()
+                                artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }
+                                else -> refresh(query)
+                            }
+                        }
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Neon,
                         unfocusedBorderColor = CardBlue,
