@@ -82,7 +82,7 @@ private val artistRadioCatalogue = listOf(
     "Blondie", "Bob Dylan", "Bob Marley", "Bon Jovi", "Bruce Springsteen", "Bruno Mars", "Bryan Adams",
     "Celine Dion", "Cher", "Chicago", "Christina Aguilera", "Coldplay", "David Bowie", "Diana Ross",
     "Dire Straits", "Dolly Parton", "Drake", "Dua Lipa", "Duran Duran", "Eagles", "Ed Sheeran", "Elton John",
-    "Elvis Presley", "Eminem", "Eric Clapton", "Fleetwood Mac", "Foo Fighters", "Frank Sinatra", "George Michael",
+    "Elvis Presley", "Eminem", "Ennio Morricone", "Eric Clapton", "Fleetwood Mac", "Foo Fighters", "Frank Sinatra", "George Michael",
     "Green Day", "Guns N' Roses", "Harry Styles", "INXS", "Imagine Dragons", "Janet Jackson", "John Lennon",
     "Johnny Cash", "Justin Bieber", "Justin Timberlake", "Katy Perry", "Kenny Rogers", "Kylie Minogue",
     "Lady Gaga", "Lana Del Rey", "Led Zeppelin", "Lewis Capaldi", "Lionel Richie", "Madonna", "Mariah Carey",
