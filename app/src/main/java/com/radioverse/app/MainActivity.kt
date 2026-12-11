@@ -784,13 +784,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         IconButton(onClick = {
-                            when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> Unit; artistsTab -> { selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) }
+                            when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> Unit; artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) }
                         }) {
                             Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else if (artistsTab) "Search artists" else "Search stations")
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = if (openMusicTab || artistsTab || localRadioTab) ImeAction.Search else ImeAction.Done),
-                    keyboardActions = KeyboardActions(onSearch = { when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> keyboardController?.hide(); artistsTab -> { selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) } }),
+                    keyboardActions = KeyboardActions(onSearch = { when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> keyboardController?.hide(); artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) } }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Neon,
                         unfocusedBorderColor = CardBlue,
