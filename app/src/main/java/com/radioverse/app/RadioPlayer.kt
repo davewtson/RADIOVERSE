@@ -147,6 +147,8 @@ class RadioPlaybackService : MediaLibraryService() {
     private var lastOnicTrack = ""
     private var lastStreamMetadataAt = 0L
     private var activeMetadataStationId = ""
+    // Keep station identity separate from Media3's title, which is replaced with the live song for Android Auto.
+    private var activeMetadataStationName = ""
 
     // Publish track details to the Media3 player item as well as the phone UI.
     // The MediaSession exposes this metadata to Android Auto and Bluetooth AVRCP.
@@ -241,7 +243,7 @@ class RadioPlaybackService : MediaLibraryService() {
         val parsed = parseIcyTitle(value)
         val artist = rawArtist.trim().ifBlank { parsed.first }
         val title = if (value.contains(" - ")) parsed.second else value
-        val stationName = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+        val stationName = activeMetadataStationName.ifBlank { player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty() }
         if (title.isBlank() || value.equals(stationName, ignoreCase = true)) return
 
         // Many stations send a fixed station name or slogan in their ICY block.
@@ -278,6 +280,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 lastOnicTrack = ""
                 lastStreamMetadataAt = 0L
                 activeMetadataStationId = mediaItem?.mediaId.orEmpty()
+                activeMetadataStationName = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                 if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
                 if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()
                 if (player.isPlaying && rteNowPlayingUrl(mediaItem) != null) startRteMetadataFallback()
@@ -320,7 +323,7 @@ class RadioPlaybackService : MediaLibraryService() {
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 val title = mediaMetadata.title?.toString().orEmpty()
-                val stationTitle = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                val stationTitle = stationNameFor(player.currentMediaItem)
                 if (title.isNotBlank() && !title.equals(stationTitle, ignoreCase = true)) {
                     publishStreamMetadata(
                         title,
@@ -343,8 +346,17 @@ class RadioPlaybackService : MediaLibraryService() {
             .build()
     }
 
+    private fun stationNameFor(item: MediaItem?): String {
+        if (item == null) return ""
+        return if (item.mediaId == activeMetadataStationId && activeMetadataStationName.isNotBlank()) {
+            activeMetadataStationName
+        } else {
+            item.mediaMetadata.title?.toString().orEmpty()
+        }
+    }
+
     private fun rteNowPlayingUrl(item: MediaItem?): String? {
-        val name = item?.mediaMetadata?.title?.toString().orEmpty()
+        val name = stationNameFor(item)
             .lowercase().replace("é", "e").replace("í", "i")
         val feed = when {
             name.contains("raidio na gaeltachta") || name.contains("r na g") ->
@@ -360,7 +372,7 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     private fun isOnicHits(item: MediaItem?): Boolean {
-        val stationName = item?.mediaMetadata?.title?.toString().orEmpty()
+        val stationName = stationNameFor(item)
         return stationName.contains("onic hits", ignoreCase = true)
     }
 
@@ -368,7 +380,7 @@ class RadioPlaybackService : MediaLibraryService() {
     // both Dublin's Q102 and FM104. Use this station-specific source only for
     // those exact stations; never apply its results to another stream.
     private fun irishPlaylistSlug(item: MediaItem?): String? {
-        val name = item?.mediaMetadata?.title?.toString().orEmpty().lowercase()
+        val name = stationNameFor(item).lowercase()
         return when {
             name.contains("q102") -> "dublin-s-q102"
             name.contains("fm104") -> "fm104"
