@@ -132,51 +132,25 @@ class RadioBrowserApi {
         if (term.isBlank()) return emptyList()
         val encoded = URLEncoder.encode(term, "UTF-8")
 
-        // Start with exact artist-name matches. For Ennio Morricone, also
-        // include verified-live film/soundtrack stations because many stations
-        // play his scores without putting his name in the station title.
-        val direct = stationsFrom(getArray(
+        // Keep Artist Radio focused: only return stations whose names identify
+        // the selected artist. Broad genre/tag searches add unrelated streams.
+        val candidates = stationsFrom(getArray(
             "stations/search?name=$encoded&limit=100&hidebroken=true&order=clickcount&reverse=true"
         )).filter {
             it.name.contains(term, ignoreCase = true) &&
                 it.lastCheckOk &&
                 it.streamUrl.isNotBlank()
         }
-
-        val soundtrackStations = if (term.equals("Ennio Morricone", ignoreCase = true)) {
-            val tags = listOf("soundtrack", "soundtracks", "film music", "movie soundtracks", "film score", "cinema")
-            coroutineScope {
-                tags.map { tag ->
-                    async(Dispatchers.IO) {
-                        runCatching {
-                            val tagValue = URLEncoder.encode(tag, "UTF-8")
-                            stationsFrom(getArray(
-                                "stations/search?tag=$tagValue&limit=40&hidebroken=true&order=clickcount&reverse=true"
-                            )).filter { it.lastCheckOk && it.streamUrl.isNotBlank() }
-                        }.getOrDefault(emptyList())
-                    }
-                }.flatMap { it.await() }
-            }
-        } else {
-            emptyList()
-        }
-
-        val candidates = (direct + soundtrackStations)
             .distinctBy { it.streamUrl.trim().lowercase() }
             .sortedWith(
                 compareBy<RadioStation> {
-                    when {
-                        it.name.equals(term, ignoreCase = true) -> 0
-                        it.name.contains(term, ignoreCase = true) -> 1
-                        else -> 2
-                    }
+                    if (it.name.equals(term, ignoreCase = true)) 0 else 1
                 }.thenByDescending { it.bitrate }
             )
-            .take(if (term.equals("Ennio Morricone", ignoreCase = true)) 24 else 12)
+            .take(12)
 
-        // Probe candidate streams before displaying them. Keep more options
-        // for Morricone because soundtrack stations often rotate availability.
-        val maxResults = if (term.equals("Ennio Morricone", ignoreCase = true)) 10 else 3
+        // Probe candidate streams before displaying them; cap every artist at
+        // three results so the list stays short and relevant.
         return coroutineScope {
             val checks = candidates.map { station ->
                 async(Dispatchers.IO) {
@@ -196,7 +170,7 @@ class RadioBrowserApi {
             candidates.zip(checks.map { it.await() })
                 .filter { it.second }
                 .map { it.first }
-                .take(maxResults)
+                .take(3)
         }
     }
 
