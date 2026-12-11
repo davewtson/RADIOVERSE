@@ -130,9 +130,12 @@ class RadioBrowserApi {
     // Curated, preloaded soundtrack stations. These are broad film-score
     // channels rather than composer-exclusive feeds; their playlists rotate
     // across the composers in the catalogue. Probe each URL before displaying.
+    // Preloaded soundtrack streams. Do not hide these entries behind a
+    // startup probe: some valid radio servers reject HTTP Range requests.
+    // Playback itself will report a genuine stream failure if one occurs.
     suspend fun loadMovieComposerStations(composer: String): List<RadioStation> {
         if (composer.isBlank()) return emptyList()
-        val curated = listOf(
+        return listOf(
             RadioStation(
                 id = "preloaded-classic-fm-movies",
                 name = "Classic FM Movies",
@@ -149,33 +152,17 @@ class RadioBrowserApi {
                 name = "CINEMIX",
                 country = "France",
                 tags = "Soundtracks • Film scores",
-                streamUrl = "http://94.23.51.96:8010",
+                streamUrl = "https://kathy.torontocast.com:1825/stream",
+                streamUrls = listOf(
+                    "https://kathy.torontocast.com:1825/stream",
+                    "http://94.23.51.96:8010"
+                ),
                 bitrate = 128,
                 codec = "MP3",
                 lastCheckOk = true,
                 homepage = "https://cinemix.radio/"
             )
         )
-        return coroutineScope {
-            val checks = curated.map { station ->
-                async(Dispatchers.IO) {
-                    runCatching {
-                        val request = Request.Builder()
-                            .url(station.streamUrl)
-                            .header("Range", "bytes=0-1")
-                            .header("User-Agent", "RADIOVERSE/1.0")
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            response.isSuccessful &&
-                                (response.body?.byteStream()?.read() ?: -1) >= 0
-                        }
-                    }.getOrDefault(false)
-                }
-            }
-            curated.zip(checks.map { it.await() })
-                .filter { it.second }
-                .map { it.first }
-        }
     }
 
     suspend fun loadArtistStations(artist: String): List<RadioStation> {
