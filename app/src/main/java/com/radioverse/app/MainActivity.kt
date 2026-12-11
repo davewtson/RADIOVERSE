@@ -802,9 +802,6 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 if (localRadioTab) {
                     Text("LOCAL RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     Text(localMessage, color = Color.LightGray, fontSize = 12.sp)
-                    Button(onClick = { startLocalRadio() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Midnight)) {
-                        Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(8.dp)); Text("FIND STATIONS NEAR ME", fontWeight = FontWeight.Bold)
-                    }
 
                 }
                 if (!worldTourTab && !settingsTab && !recentTab && !localRadioTab && !artistsTab && !openMusicTab) {
