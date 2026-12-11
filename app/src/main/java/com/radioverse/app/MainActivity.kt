@@ -982,7 +982,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                         .clickable {
                                             if (artistsTab && selectedArtistName == null) {
                                                 selectedArtistName = station.name
-                                                runLoad { api.loadArtistStations(station.name) }
+                                                runLoad {
+                                                    if (artistComposerCategory == "Movie Composers") {
+                                                        api.loadMovieComposerStations(station.name)
+                                                    } else {
+                                                        api.loadArtistStations(station.name)
+                                                    }
+                                                }
                                             } else {
                                                 current = station
                                                 recentStations = (listOf(station) + recentStations.filterNot { it.id == station.id }).take(20)
