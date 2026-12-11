@@ -780,7 +780,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     OutlinedTextField(
                     value = when { localRadioTab -> localCity; openMusicTab -> openMusicQuery; artistsTab -> artistQuery; else -> query },
                     onValueChange = { value -> when { localRadioTab -> localCity = value; openMusicTab -> openMusicQuery = value; artistsTab -> artistQuery = value; else -> query = value } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(53.dp),
                     singleLine = true,
                     placeholder = { Text(when { localRadioTab -> "Enter town or city"; openMusicTab -> "Search open music stations"; artistsTab -> "Search artists only"; else -> "Search stations" }) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
@@ -973,7 +973,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                                 player.play(station, visible)
                                             }
                                         }
-                                        .padding(9.dp),
+                                        .padding(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
