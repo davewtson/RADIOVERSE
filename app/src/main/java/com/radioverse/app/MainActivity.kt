@@ -450,6 +450,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 keyboardController?.hide()
             }
             podcastsTab || favouriteTab || artistsTab || openMusicTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
+                val returningFromArtists = artistsTab
                 podcastsTab = false
                 favouriteTab = false
                 artistsTab = false
@@ -459,6 +460,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 localRadioTab = false
                 artistRadioSearch = false
                 query = ""
+                if (returningFromArtists) refresh("")
             }
             else -> showExitDialog = true
         }
