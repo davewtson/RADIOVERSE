@@ -96,6 +96,15 @@ private val artistRadioCatalogue = listOf(
     "Van Morrison", "Whitney Houston", "Wham!", "Ziggy Marley", "ZZ Top"
 ).sortedBy { it.lowercase(Locale.ROOT) }
 
+private val movieComposerCatalogue = listOf(
+    "Alan Silvestri", "Alexandre Desplat", "Bear McCreary", "Carter Burwell",
+    "Danny Elfman", "Ennio Morricone", "Hans Zimmer", "Howard Shore",
+    "James Horner", "James Newton Howard", "Jerry Goldsmith", "John Barry",
+    "John Williams", "Ludwig Göransson", "Max Richter", "Michael Giacchino",
+    "Nicholas Hooper", "Patrick Doyle", "Ramin Djawadi", "Thomas Newman",
+    "Vangelis"
+).sortedBy { it.lowercase(Locale.ROOT) }
+
 private fun stationArtworkUrl(station: RadioStation): String {
     val supplied = station.favicon.trim()
     if (supplied.startsWith("https://") || supplied.startsWith("http://")) return supplied
@@ -170,6 +179,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
     var openMusicTab by remember { mutableStateOf(false) }
     var openMusicQuery by remember { mutableStateOf("") }
     var artistQuery by remember { mutableStateOf("") }
+    var artistComposerCategory by remember { mutableStateOf("Artists") }
     var selectedArtistName by remember { mutableStateOf<String?>(null) }
     var stations by remember { mutableStateOf(decodeStations(context.getSharedPreferences("radioverse_library", android.content.Context.MODE_PRIVATE).getString("popular_cache", null))) }
     var current by remember { mutableStateOf<RadioStation?>(null) }
@@ -497,7 +507,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     Text("THE WORLD IS ON AIR", modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 20.dp), color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
                     NavigationDrawerItem(label = { Text("Explore") }, selected = !podcastsTab && !favouriteTab && !worldTourTab && !artistsTab && !localRadioTab && !recentTab && !settingsTab, onClick = { podcastsTab = false; favouriteTab = false; artistsTab = false; artistRadioSearch = false; worldTourTab = false; localRadioTab = false; settingsTab = false; recentTab = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Public, null) })
-                    NavigationDrawerItem(label = { Text("Artist Radio") }, selected = artistsTab, onClick = { podcastsTab = false; openMusicTab = false; artistsTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; artistQuery = ""; selectedArtistName = null; stations = emptyList(); loading = false; error = null; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
+                    NavigationDrawerItem(label = { Text("Artists & Composers") }, selected = artistsTab, onClick = { podcastsTab = false; openMusicTab = false; artistsTab = true; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; artistQuery = ""; artistComposerCategory = "Artists"; selectedArtistName = null; stations = emptyList(); loading = false; error = null; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.MusicNote, null) })
                     NavigationDrawerItem(label = { Text("Podcasts") }, selected = podcastsTab, onClick = { podcastsTab = true; artistsTab = false; favouriteTab = false; worldTourTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; stations = emptyList(); loading = false; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Podcasts, null) })
                     NavigationDrawerItem(label = { Text("Local Radio") }, selected = localRadioTab, onClick = { podcastsTab = false; artistsTab = false; startLocalRadio(); scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.LocationOn, null) })
                     NavigationDrawerItem(label = { Text("World Tour") }, selected = worldTourTab, onClick = { podcastsTab = false; artistsTab = false; worldTourTab = true; favouriteTab = false; localRadioTab = false; recentTab = false; settingsTab = false; query = ""; scope.launch { drawerState.close() } }, icon = { Icon(Icons.Default.Explore, null) })
@@ -610,11 +620,27 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 }
                 if (artistsTab) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("ARTIST RADIO", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("ARTISTS & COMPOSERS", color = Neon, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                         Spacer(Modifier.weight(1f))
-                        if (selectedArtistName != null) TextButton(onClick = { selectedArtistName = null; stations = emptyList(); loading = false; error = null }) { Text("ALL ARTISTS", color = Neon) }
+                        if (selectedArtistName != null) TextButton(onClick = { selectedArtistName = null; stations = emptyList(); loading = false; error = null }) { Text("BACK TO LIST", color = Neon) }
                     }
-                    Text(selectedArtistName?.let { "Dedicated stations for $it" } ?: "Well-known artists • dedicated artist stations only", color = Color.LightGray, fontSize = 12.sp)
+                    if (selectedArtistName == null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Artists", "Movie Composers").forEach { category ->
+                                FilterChip(
+                                    selected = artistComposerCategory == category,
+                                    onClick = { artistComposerCategory = category; artistQuery = ""; selectedArtistName = null },
+                                    label = { Text(category) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Neon,
+                                        selectedLabelColor = Midnight,
+                                        labelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    Text(selectedArtistName?.let { "Dedicated stations for $it" } ?: if (artistComposerCategory == "Artists") "Singers and bands • dedicated artist stations" else "Film scores and soundtrack composers", color = Color.LightGray, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 if (worldTourTab) {
@@ -782,13 +808,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     onValueChange = { value -> when { localRadioTab -> localCity = value; openMusicTab -> openMusicQuery = value; artistsTab -> artistQuery = value; else -> query = value } },
                     modifier = Modifier.fillMaxWidth().height(53.dp),
                     singleLine = true,
-                    placeholder = { Text(when { localRadioTab -> "Enter town or city"; openMusicTab -> "Search open music stations"; artistsTab -> "Search artists only"; else -> "Search stations" }) },
+                    placeholder = { Text(when { localRadioTab -> "Enter town or city"; openMusicTab -> "Search open music stations"; artistsTab -> if (artistComposerCategory == "Artists") "Search artists" else "Search movie composers"; else -> "Search stations" }) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         IconButton(onClick = {
                             when { localRadioTab -> searchLocalCity(localCity); openMusicTab -> Unit; artistsTab -> { artistQuery = artistQuery.trim(); selectedArtistName = null; keyboardController?.hide() }; else -> refresh(query) }
                         }) {
-                            Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else if (artistsTab) "Search artists" else "Search stations")
+                            Icon(Icons.Default.ArrowForward, if (localRadioTab) "Search town or city" else if (artistsTab) "Search artists and composers" else "Search stations")
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -922,8 +948,8 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                     }
                     else -> {
                         val visible = (when {
-                            artistsTab && selectedArtistName == null -> artistRadioCatalogue.filter { artistQuery.isBlank() || it.contains(artistQuery.trim(), ignoreCase = true) }.map { name ->
-                                RadioStation("artist-catalogue:" + name.lowercase(Locale.ROOT), name, "Artist", "Dedicated artist radio • tap to find streams", "")
+                            artistsTab && selectedArtistName == null -> (if (artistComposerCategory == "Artists") artistRadioCatalogue else movieComposerCatalogue).filter { artistQuery.isBlank() || it.contains(artistQuery.trim(), ignoreCase = true) }.map { name ->
+                                RadioStation("artist-catalogue:" + name.lowercase(Locale.ROOT), name, if (artistComposerCategory == "Artists") "Artist" else "Movie Composer", if (artistComposerCategory == "Artists") "Dedicated artist radio • tap to find streams" else "Movie composer radio • tap to find streams", "")
                             }
                             openMusicTab -> openMusicStations.filter { openMusicQuery.isBlank() || it.name.contains(openMusicQuery, ignoreCase = true) || it.tags.contains(openMusicQuery, ignoreCase = true) }
                             favouriteTab -> favouriteStations
@@ -939,7 +965,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                 item {
                                     Text(
                                         if (artistsTab && selectedArtistName != null) "No dedicated live streams were found for $selectedArtistName. Try another artist."
-                                        else if (artistsTab) "No artists match that search."
+                                        else if (artistsTab) "No names match that search."
                                         else "No stations found.",
                                         color = Color.LightGray, fontSize = 13.sp,
                                         modifier = Modifier.fillMaxWidth().padding(18.dp)
