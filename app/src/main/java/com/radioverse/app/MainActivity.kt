@@ -923,7 +923,11 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                 Text(
                     when {
                         openMusicTab -> "FREE-LICENSED MUSIC STREAMS"
-                        artistsTab -> if (artistRadioSearch) "ARTIST RADIO MATCHES" else "SEARCH FOR AN ARTIST"
+                        artistsTab -> when {
+                            artistRadioSearch -> if (artistComposerCategory == "Artists") "ARTIST RADIO MATCHES" else "MOVIE COMPOSER STATIONS"
+                            artistComposerCategory == "Movie Composers" -> "MOVIE COMPOSERS"
+                            else -> "SEARCH FOR AN ARTIST"
+                        }
                         localRadioTab -> "STATIONS NEAR YOU"
                         worldTourTab -> "WORLD TOUR DESTINATIONS"
                         favouriteTab -> "YOUR FAVOURITES"
@@ -1023,7 +1027,7 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
                                     Column(Modifier.weight(1f)) {
                                         Text(station.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(
-                                            if (artistsTab && selectedArtistName == null) "Tap to find dedicated radio streams"
+                                            if (artistsTab && selectedArtistName == null) if (artistComposerCategory == "Movie Composers") "Tap to find soundtrack stations" else "Tap to find dedicated radio streams"
                                             else listOf(station.country, if (station.bitrate > 0) "${station.bitrate} kbps" else "", station.codec.uppercase(), if (station.lastCheckOk) "Directory OK" else "Not recently verified").filter { it.isNotBlank() }.joinToString(" • "),
                                             color = Color.LightGray, fontSize = 11.sp, maxLines = 1
                                         )
