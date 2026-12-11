@@ -442,6 +442,13 @@ fun RadioverseScreen(api: RadioBrowserApi, player: RadioPlayer) {
             showExitDialog -> showExitDialog = false
             drawerState.isOpen -> scope.launch { drawerState.close() }
             playerExpanded -> playerExpanded = false
+            artistsTab && selectedArtistName != null -> {
+                selectedArtistName = null
+                stations = emptyList()
+                loading = false
+                error = null
+                keyboardController?.hide()
+            }
             podcastsTab || favouriteTab || artistsTab || openMusicTab || worldTourTab || recentTab || settingsTab || localRadioTab -> {
                 podcastsTab = false
                 favouriteTab = false
