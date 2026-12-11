@@ -356,7 +356,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 "rteradio1"
             else -> return null
         }
-        return "https://aimonair.b-cdn.net/rte/$feed/onair.json"
+        return "https://onair.radioapi.io/rte/$feed/onair.json"
     }
 
     private fun isOnicHits(item: MediaItem?): Boolean {
@@ -443,22 +443,34 @@ class RadioPlaybackService : MediaLibraryService() {
                         }
                     }
                     if (row != null && rteNowPlayingUrl(player.currentMediaItem) == url) {
-                        val status = row.optString("status")
-                        val artist = row.optString("artist").trim()
-                        val title = row.optString("title").trim()
-                        val timestamp = row.optString("time")
-                        val fresh = try {
-                            val instant = java.time.Instant.parse(timestamp)
-                            java.time.Duration.between(instant, java.time.Instant.now()).seconds in 0..900
-                        } catch (_: Exception) { false }
-                        if ((status.isBlank() || status.equals("playing", true)) &&
-                            artist.isNotBlank() && title.isNotBlank() && fresh) {
-                            val fingerprint = "$artist|$title"
-                            if (fingerprint != lastOnicTrack) {
-                                lastOnicTrack = fingerprint
-                                val year = Regex("""\b(?:19|20)\d{2}\b""")
-                                    .find("$artist $title")?.value.orEmpty()
-                                publishTrackMetadata(artist, title, year)
+                        // RTÉ's current feed wraps the live item in a "nowplaying"
+                        // array. Older variants exposed the fields at the root, so
+                        // accept both shapes to keep the fallback resilient.
+                        val nowPlaying = row.optJSONArray("nowplaying")
+                        val live = if (nowPlaying != null && nowPlaying.length() > 0) {
+                            (0 until nowPlaying.length()).asSequence()
+                                .mapNotNull { nowPlaying.optJSONObject(it) }
+                                .firstOrNull { it.optString("status").equals("playing", true) }
+                                ?: nowPlaying.optJSONObject(0)
+                        } else row
+                        if (live != null) {
+                            val status = live.optString("status")
+                            val artist = live.optString("artist").trim()
+                            val title = live.optString("title").trim()
+                            val timestamp = live.optString("time")
+                            val fresh = try {
+                                val instant = java.time.Instant.parse(timestamp)
+                                java.time.Duration.between(instant, java.time.Instant.now()).seconds in 0..900
+                            } catch (_: Exception) { false }
+                            if ((status.isBlank() || status.equals("playing", true)) &&
+                                artist.isNotBlank() && title.isNotBlank() && fresh) {
+                                val fingerprint = "$artist|$title"
+                                if (fingerprint != lastOnicTrack) {
+                                    lastOnicTrack = fingerprint
+                                    val year = Regex("""\b(?:19|20)\d{2}\b""")
+                                        .find("$artist $title")?.value.orEmpty()
+                                    publishTrackMetadata(artist, title, year)
+                                }
                             }
                         }
                     }
