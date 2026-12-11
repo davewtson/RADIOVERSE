@@ -281,6 +281,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 if (player.isPlaying && activeMetadataStationId.isNotBlank()) startDirectoryMetadataFallback(activeMetadataStationId)
                 if (player.isPlaying && isOnicHits(mediaItem)) startOnicHitsMetadataFallback()
                 if (player.isPlaying && rteNowPlayingUrl(mediaItem) != null) startRteMetadataFallback()
+                if (player.isPlaying && irishPlaylistSlug(mediaItem) != null) startIrishPlaylistMetadataFallback(mediaItem)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -288,6 +289,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     startDirectoryMetadataFallback(activeMetadataStationId)
                     if (isOnicHits(player.currentMediaItem)) startOnicHitsMetadataFallback()
                     if (rteNowPlayingUrl(player.currentMediaItem) != null) startRteMetadataFallback()
+                    if (irishPlaylistSlug(player.currentMediaItem) != null) startIrishPlaylistMetadataFallback(player.currentMediaItem)
                 } else {
                     metadataJob?.cancel()
                     metadataJob = null
@@ -360,6 +362,67 @@ class RadioPlaybackService : MediaLibraryService() {
     private fun isOnicHits(item: MediaItem?): Boolean {
         val stationName = item?.mediaMetadata?.title?.toString().orEmpty()
         return stationName.contains("onic hits", ignoreCase = true)
+    }
+
+    // IrishRadioLive exposes a live "LIVE - date time - artist - title" entry for
+    // both Dublin's Q102 and FM104. Use this station-specific source only for
+    // those exact stations; never apply its results to another stream.
+    private fun irishPlaylistSlug(item: MediaItem?): String? {
+        val name = item?.mediaMetadata?.title?.toString().orEmpty().lowercase()
+        return when {
+            name.contains("q102") -> "dublin-s-q102"
+            name.contains("fm104") -> "fm104"
+            else -> null
+        }
+    }
+
+    private fun startIrishPlaylistMetadataFallback(item: MediaItem?) {
+        val slug = irishPlaylistSlug(item) ?: return
+        onicMetadataJob?.cancel()
+        onicMetadataJob = metadataScope.launch {
+            val liveTrackPattern = Regex(
+                """LIVE\\s*[-–]\\s*\\d{2}\\.\\d{2}\\s+\\d{2}:\\d{2}\\s*[-–]\\s*(.+?)(?:\\n|$)""",
+                RegexOption.IGNORE_CASE
+            )
+            while (isActive && player.isPlaying && irishPlaylistSlug(player.currentMediaItem) == slug) {
+                try {
+                    val body = withContext(Dispatchers.IO) {
+                        val request = Request.Builder()
+                            .url("https://irishradiolive.com/$slug/playlist")
+                            .header("User-Agent", "RADIOVERSE/1.0")
+                            .header("Accept", "text/html")
+                            .header("Cache-Control", "no-cache")
+                            .build()
+                        metadataHttp.newCall(request).execute().use { response ->
+                            if (response.isSuccessful) response.body?.string() else null
+                        }
+                    }
+                    if (!body.isNullOrBlank() && irishPlaylistSlug(player.currentMediaItem) == slug) {
+                        val visibleText = Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString()
+                            .replace('\\r', '\\n')
+                        val match = liveTrackPattern.find(visibleText)
+                        val track = match?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                        val separator = track.indexOf(" - ")
+                        if (separator > 0 && separator < track.length - 3) {
+                            val artist = track.substring(0, separator).trim()
+                            val title = track.substring(separator + 3).trim()
+                            if (artist.isNotBlank() && title.isNotBlank()) {
+                                val fingerprint = "$artist|$title"
+                                if (fingerprint != lastOnicTrack) {
+                                    lastOnicTrack = fingerprint
+                                    val year = Regex("""\\b(?:19|20)\\d{2}\\b""")
+                                        .find("$artist $title")?.value.orEmpty()
+                                    publishTrackMetadata(artist, title, year)
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // The regular stream and Tuneping sources remain available.
+                }
+                delay(45_000)
+            }
+        }
     }
 
     private fun startRteMetadataFallback() {
@@ -482,7 +545,7 @@ class RadioPlaybackService : MediaLibraryService() {
                             }
                         }
                     }
-                    if (result != null && System.currentTimeMillis() - lastStreamMetadataAt > 10 * 60 * 1000L) {
+                    if (result != null && System.currentTimeMillis() - lastStreamMetadataAt > 3 * 60 * 1000L) {
                         val rowStationId = result.optJSONObject("station")?.optString("id").orEmpty()
                         val classification = result.optString("classification")
                         val artist = result.optString("artist").trim()
@@ -505,7 +568,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 } catch (_: Exception) {
                     // The stream listener remains the primary source; directory fallback is best-effort.
                 }
-                delay(300_000)
+                delay(180_000)
             }
         }
     }
