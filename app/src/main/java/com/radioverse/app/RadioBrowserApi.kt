@@ -130,41 +130,6 @@ class RadioBrowserApi {
     // Curated, preloaded soundtrack stations. These are broad film-score
     // channels rather than composer-exclusive feeds; their playlists rotate
     // across the composers in the catalogue. Probe each URL before displaying.
-    // Preloaded soundtrack streams. Do not hide these entries behind a
-    // startup probe: some valid radio servers reject HTTP Range requests.
-    // Playback itself will report a genuine stream failure if one occurs.
-    suspend fun loadMovieComposerStations(composer: String): List<RadioStation> {
-        if (composer.isBlank()) return emptyList()
-        return listOf(
-            RadioStation(
-                id = "preloaded-classic-fm-movies",
-                name = "Classic FM Movies",
-                country = "United Kingdom",
-                tags = "Film scores • Movie soundtracks",
-                streamUrl = "https://media-ice.musicradio.com/ClassicFMMoviesMP3",
-                bitrate = 128,
-                codec = "MP3",
-                lastCheckOk = true,
-                homepage = "https://www.classicfm.com/radio/how-to-listen/classic-fm-movies/"
-            ),
-            RadioStation(
-                id = "preloaded-cinemix",
-                name = "CINEMIX",
-                country = "France",
-                tags = "Soundtracks • Film scores",
-                streamUrl = "https://kathy.torontocast.com:1825/stream",
-                streamUrls = listOf(
-                    "https://kathy.torontocast.com:1825/stream",
-                    "http://94.23.51.96:8010"
-                ),
-                bitrate = 128,
-                codec = "MP3",
-                lastCheckOk = true,
-                homepage = "https://cinemix.radio/"
-            )
-        )
-    }
-
     suspend fun loadArtistStations(artist: String): List<RadioStation> {
         val term = artist.trim()
         if (term.isBlank()) return emptyList()
